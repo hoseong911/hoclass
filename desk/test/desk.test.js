@@ -1007,6 +1007,19 @@ function checkWidgetMode() {
   if (process.env.DUMP_CLASS) fs.writeFileSync(process.env.DUMP_CLASS + "_day.html", A.$("nb").outerHTML + A.$("pagebar").outerHTML);
   assert(!A.$("attMode"), "하루, 한 달 고르기 없이 한 화면");
   await until(() => A.$("attMonth") && A.$("attMonthCopy") && A.$("attBelow") && A.$("attCopy"), "한 달 표와 그 아래 적는 칸");
+  /* 나이스 올리기용 복사: 학생 줄 아래에 그 학생 날짜가 들여써 붙는다(나이스 입력 순서) */
+  {
+    let copied = "";
+    A.w.navigator.clipboard = { writeText: (t) => { copied = t; return Promise.resolve(); } };
+    A.$("attNeisCopy").click();
+    await until(() => copied, "나이스 올리기용 복사");
+    const ls = copied.split("\n");
+    assert(ls[0].includes("나이스 출결"), "첫 줄은 반과 달: " + ls[0]);
+    const who1 = ls.findIndex(x => /^\d+번/.test(x));
+    assert(who1 > 0 && ls[who1 + 1].startsWith("  "), "학생 줄 다음은 들여쓴 날짜 줄: " + copied);
+    assert(/^ {2}\d+\/\d+ (질병|출석인정|미인정)(결석|지각|조퇴|결과)/.test(ls[who1 + 1]),
+      "날짜 줄은 나이스 구분 이름이다: " + ls[who1 + 1]);
+  }
   // 수업 일수는 날마다 1일 2일 적지 않고 오른쪽 끝 칸에 그달 총 일수만(선생님 지시 2026-11-16)
   assert(!A.d.querySelector("#attMonth tfoot"), "날마다 세던 수업 일수 줄은 걷었다");
   const daysCell = A.d.querySelector("#attMonth tbody td.days-tot");

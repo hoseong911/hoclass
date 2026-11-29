@@ -3027,8 +3027,19 @@ function attMonthView() {
       h("td", { class: "fill" }), h("td", { class: "tot first days-tot", text: String(classDays) }),
       ...ATT_KINDS.map(k => h("td", { class: "tot" + (cnt[k].length ? " " + k : ""), text: cnt[k].length ? String(cnt[k].length) : "" }))) };
   });
+  const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
+  // 나이스 출결은 학생을 고르고 그 학생의 날짜를 쭉 넣는다. 그래서 학생순으로 묶는다.
+  const neisList = () => {
+    const out = [];
+    for (const r of rows) {
+      const es = ATT_KINDS.flatMap(k => r.cnt[k]).sort((a, b) => a.d.localeCompare(b.d));
+      if (!es.length) continue;
+      out.push(who(r.st));
+      for (const { d, e } of es) out.push(`  ${md(d)} ${entryText(e)}`);
+    }
+    return `${classLabel(cls)} ${y}년 ${m}월 나이스 출결\n` + (out.length ? out.join("\n") : "올릴 것이 없습니다.");
+  };
   const copy = () => {
-    const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
     const lines = [];
     for (const r of rows) for (const k of ATT_KINDS) for (const { d, e } of r.cnt[k])
       lines.push({ d, line: `${who(r.st)} ${md(d)} ${entryText(e)}` });
@@ -3047,6 +3058,7 @@ function attMonthView() {
         h("span", { class: "att-date", id: "attYm", text: `${y}년 ${m}월` }),
         navBtn("다음 달", CHEV_R, () => goYm(1), ym >= ymOf(today))), [
       attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attMonthCopy", text: "한 달 요약 복사", onclick: () => copyText(copy()) }),
+      attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attNeisCopy", text: "나이스 올리기용 복사", onclick: () => copyText(neisList()) }),
       attBusy ? h("span", { class: "tip", text: "기록을 모으는 중입니다" }) : null,
       h("div", { class: "att-sum" }, ...ATT_KINDS.map((k, i) => h("span", { class: "k" + (totals[i] ? " " + ["absent", "late", "early", "outk"][i] : "") }, k + " ", h("b", { text: totals[i] + "건" })))),
       legend,
