@@ -31,7 +31,9 @@
   padding: 8px 10px;
   border-bottom: 1px solid #DCE0E7;
 }
-#nxAttPanel .nx-head b { font-size: 14px; }
+#nxAttPanel .nx-head b { font-size: 14px; margin-right: auto; }
+#nxAttPanel .nx-x { font-size: 18px; }
+#nxAttPanel .nx-x:disabled { opacity: .3; cursor: default; }
 #nxAttPanel .nx-fold {
   border: 0;
   background: transparent;
