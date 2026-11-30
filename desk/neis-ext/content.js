@@ -256,6 +256,7 @@
     <div class="nx-head">
       <b>교무수첩 출결 넣기</b>
       <button type="button" class="nx-fold" aria-label="접기">－</button>
+      <button type="button" class="nx-fold nx-x" data-act="off" aria-label="닫기" title="닫기 (툴바의 확장 단추로 다시 켭니다)">×</button>
     </div>
     <div class="nx-body">
       <textarea class="nx-in" rows="5" aria-label="교무수첩에서 복사한 목록" spellcheck="false"></textarea>
@@ -285,7 +286,8 @@
     logBox.appendChild(p);
     logBox.scrollTop = logBox.scrollHeight;
   }
-  const lock = (on) => { busy = on; panel.querySelectorAll(".nx-btn").forEach(b => b.disabled = on); };
+  /* 넣는 중에는 닫지도 못하게 한다. 닫아도 넣기는 계속 돌기 때문이다. */
+  const lock = (on) => { busy = on; panel.querySelectorAll(".nx-btn, .nx-x").forEach(b => b.disabled = on); };
 
   function check() {
     logBox.textContent = "";
@@ -332,6 +334,7 @@
 
   panel.addEventListener("click", async (ev) => {
     const act = ev.target && ev.target.dataset && ev.target.dataset.act;
+    if (act === "off") return setOn(false);
     if (ev.target.classList && ev.target.classList.contains("nx-fold")) {
       panel.classList.toggle("nx-small");
       ev.target.textContent = panel.classList.contains("nx-small") ? "＋" : "－";
@@ -358,13 +361,9 @@
 
   /* ---------- 켜기·끄기 ---------- */
   /* 툴바의 확장 단추로 끈다. 끈 것은 브라우저에 남아, 다시 켤 때까지 어느 나이스 화면에서도 안 뜬다. */
+  function setOn(on) { panel.hidden = !on; chrome.storage.local.set({ nxOn: on }); }
   chrome.storage.local.get({ nxOn: true }, (v) => { panel.hidden = !v.nxOn; });
-  chrome.runtime.onMessage.addListener((m) => {
-    if (m !== "nx-toggle") return;
-    const on = panel.hidden;
-    panel.hidden = !on;
-    chrome.storage.local.set({ nxOn: on });
-  });
+  chrome.runtime.onMessage.addListener((m) => { if (m === "nx-toggle") setOn(panel.hidden); });
 
   /* 화면을 못 찾을 때 들여다보는 손잡이. 확장 쪽에만 보이고 나이스 쪽에서는 안 보인다. */
   globalThis.__NXATT = { scanGrid, readRow, typeCombo, reasonInput, button, shownDate, dateField, markCols };

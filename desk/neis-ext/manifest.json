@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "교무수첩 나이스 출결 넣기",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "교무수첩에서 복사한 출결 목록을 나이스 일일출결관리(담임용) 화면에 대신 넣어 줍니다.",
   "permissions": ["clipboardRead", "storage"],
+  "host_permissions": ["https://*.neis.go.kr/*"],
   "action": { "default_title": "출결 넣기 칸 켜기 / 끄기" },
   "background": { "service_worker": "bg.js" },
   "content_scripts": [
