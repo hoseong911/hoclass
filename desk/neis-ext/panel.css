@@ -17,6 +17,8 @@
   line-height: 1.6;
 }
 #nxAttPanel * { box-sizing: border-box; }
+/* .nx-row 의 display:flex 가 [hidden] 을 이겨서 단추 줄이 미리 보였다. 지우지 말 것. */
+#nxAttPanel [hidden] { display: none !important; }
 
 #nxAttPanel .nx-head {
   display: flex;
