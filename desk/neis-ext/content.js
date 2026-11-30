@@ -271,6 +271,7 @@
       </div>
       <div class="nx-log" role="log"></div>
     </div>`;
+  panel.hidden = true;            /* 저장된 켜짐·꺼짐을 읽기 전에는 안 보인다 */
   document.body.appendChild(panel);
 
   const q = (s) => panel.querySelector(s);
@@ -353,6 +354,16 @@
       return run(mine);
     }
     if (act === "all") return run(good);
+  });
+
+  /* ---------- 켜기·끄기 ---------- */
+  /* 툴바의 확장 단추로 끈다. 끈 것은 브라우저에 남아, 다시 켤 때까지 어느 나이스 화면에서도 안 뜬다. */
+  chrome.storage.local.get({ nxOn: true }, (v) => { panel.hidden = !v.nxOn; });
+  chrome.runtime.onMessage.addListener((m) => {
+    if (m !== "nx-toggle") return;
+    const on = panel.hidden;
+    panel.hidden = !on;
+    chrome.storage.local.set({ nxOn: on });
   });
 
   /* 화면을 못 찾을 때 들여다보는 손잡이. 확장 쪽에만 보이고 나이스 쪽에서는 안 보인다. */
