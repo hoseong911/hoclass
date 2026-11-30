@@ -3,7 +3,7 @@
   "private": true,
   "description": "오늘, 교무노트: 교사용 수첩. 웹판은 빌드가 없고, 앱은 웹판을 띄우는 타우리 창이다.",
   "scripts": {
-    "test": "node test/plansync.test.js && node test/neis.test.js && node test/desk.test.js",
+    "test": "node test/plansync.test.js && node test/neis.test.js && node test/neis-ext.test.js && node test/desk.test.js",
     "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build",

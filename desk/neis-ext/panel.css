@@ -1,0 +1,102 @@
+/* 나이스 화면 위에 뜨는 작은 칸. 호클래스 색(네이비, 레드)을 쓴다. */
+#nxAttPanel {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483000;
+  width: 340px;
+  max-height: 72vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: #041E42;
+  border: 1px solid #041E42;
+  border-radius: 8px;
+  font-family: "Pretendard", "Malgun Gothic", sans-serif;
+  font-size: 13px;
+  line-height: 1.6;
+}
+#nxAttPanel * { box-sizing: border-box; }
+
+#nxAttPanel .nx-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #DCE0E7;
+}
+#nxAttPanel .nx-head b { font-size: 14px; }
+#nxAttPanel .nx-fold {
+  border: 0;
+  background: transparent;
+  color: #041E42;
+  font-size: 15px;
+  cursor: pointer;
+  padding: 0 4px;
+}
+#nxAttPanel.nx-small .nx-body { display: none; }
+#nxAttPanel.nx-small { width: 200px; }
+
+#nxAttPanel .nx-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  overflow: auto;
+}
+
+#nxAttPanel .nx-in {
+  width: 100%;
+  resize: vertical;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #041E42;
+  background: #fff;
+  border: 1px solid #DCE0E7;
+  border-radius: 4px;
+  padding: 6px 8px;
+}
+#nxAttPanel .nx-in:focus { outline: 2px solid #D00F31; outline-offset: -2px; }
+
+#nxAttPanel .nx-row { display: flex; gap: 6px; flex-wrap: wrap; }
+#nxAttPanel .nx-btn {
+  flex: 1 1 auto;
+  min-height: 30px;
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: 13px;
+  color: #041E42;
+  background: #fff;
+  border: 1px solid #B6BDC9;
+  border-radius: 4px;
+  cursor: pointer;
+}
+#nxAttPanel .nx-btn:hover { border-color: #041E42; }
+#nxAttPanel .nx-btn.nx-main { color: #fff; background: #D00F31; border-color: #D00F31; }
+#nxAttPanel .nx-btn.nx-main:hover { background: #A60B27; border-color: #A60B27; }
+#nxAttPanel .nx-btn:disabled { opacity: .45; cursor: default; }
+#nxAttPanel .nx-btn:focus-visible { outline: 2px solid #041E42; outline-offset: 1px; }
+
+#nxAttPanel .nx-plan {
+  border-top: 1px solid #DCE0E7;
+  padding-top: 8px;
+  max-height: 180px;
+  overflow: auto;
+}
+#nxAttPanel .nx-plan p { margin: 0 0 4px; }
+#nxAttPanel .nx-plan ul { margin: 0; padding-left: 16px; }
+#nxAttPanel .nx-plan li { font-size: 12px; }
+
+#nxAttPanel .nx-log { max-height: 160px; overflow: auto; }
+#nxAttPanel .nx-log:empty { display: none; }
+#nxAttPanel .nx-log p {
+  margin: 0;
+  padding: 3px 0;
+  font-size: 12px;
+  border-bottom: 1px solid #EEF0F4;
+}
+#nxAttPanel .nx-ok { color: #1B7F3B; }
+#nxAttPanel .nx-warn { color: #9A6B00; }
+#nxAttPanel .nx-err { color: #D00F31; font-weight: 600; }
