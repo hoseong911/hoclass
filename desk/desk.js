@@ -2963,10 +2963,11 @@ function attEditor(st, A, day = attDate(), cls = picked()) {
       h("span", { class: "hd-note", text: mdw(day) }), err,
       h("button", { class: "btn small", type: "button", id: "attAdd", text: fixingOne ? "저장" : "추가", "aria-label": fixingOne ? "출결 고치기" : "출결 추가", onclick: save }),
       h("button", { class: "text-btn", type: "button", text: "닫기", onclick: () => { attEdit = ""; attDraft = null; renderNb(); } })], "", "att-ed-head"),
-    list.length ? h("ul", { class: "att-ed-list" }, ...list.map((e, i) => h("li", { class: "att-ed-item click " + e.k + (d.i === i ? " fixing" : ""),
+    // 기록이 없어도 목록 자리는 둔다. 비워 두면 아래 네 줄이 위로 올라붙어 한 건 적는 순간 내려앉는다.
+    h("ul", { class: "att-ed-list" }, ...list.map((e, i) => h("li", { class: "att-ed-item click " + e.k + (d.i === i ? " fixing" : ""),
       "aria-pressed": String(d.i === i), onclick: () => pickOne(e, i) },
       h("span", { text: entryText(e) }),
-      h("button", { class: "del", type: "button", "aria-label": "이 기록 지우기", text: "×", onclick: (ev) => { ev.stopPropagation(); remove(i); } })))) : null,
+      h("button", { class: "del", type: "button", "aria-label": "이 기록 지우기", text: "×", onclick: (ev) => { ev.stopPropagation(); remove(i); } })))),
     h("div", { class: "att-ed-row" }, h("span", { class: "lbl", text: "종류" }),
       pick("att-k", ATT_KINDS.map(k => [k, k]), v => d.k === v, v => { d.k = v; d.p = []; })),
     h("div", { class: "att-ed-row" }, h("span", { class: "lbl", text: "사유" }),
