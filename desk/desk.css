@@ -1613,6 +1613,12 @@ table.att-month td.pick { background: var(--surface-2); }
 .att-one { flex: 1 1 auto; min-height: 0; }
 .att-one .att-month-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .att-one .att-below { flex: none; }
+/* 아래 칸 높이는 못박는다. 고르개가 열리고 기록이 늘어도 표가 밀리지 않게, 넘치는 목록만 안에서 굴린다. */
+.att-one .att-below { height: 280px; overflow-y: auto; }
+.att-one .att-below > .hd { flex: none; }
+.att-one .att-below > .att-ed, .att-one .att-below > .att-day-list { flex: 1 1 auto; min-height: 0; }
+.att-one .att-below .att-ed > .att-ed-head, .att-one .att-below .att-ed > .att-ed-row { flex: none; }
+.att-one .att-below .att-ed-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .att-one .att-month thead th { position: sticky; top: 0; z-index: 3; }
 /* 줄 높이는 desk.js fitAttRows 가 남은 화면에 맞춰 --att-row 로 준다(22~44px). 칸 무늬도 같이 줄인다 */
 table.att-month tbody > tr > * { height: var(--att-row, 44px); }

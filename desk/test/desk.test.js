@@ -386,7 +386,9 @@ function checkAttOneScreen() {
   const css = fs.readFileSync(path.join(DIR, "desk.css"), "utf8");
   for (const rule of [".att-one { flex: 1 1 auto; min-height: 0; }",
                       ".att-one .att-month-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }",
-                      ".att-one .att-below { flex: none; }"])
+                      ".att-one .att-below { flex: none; }",
+                      ".att-one .att-below { height: 280px; overflow-y: auto; }",
+                      ".att-one .att-below .att-ed-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }"])
     assert(css.includes(rule), "desk.css 에 이 규칙이 있어야 한다(없으면 아래 칸이 화면 밖으로 밀린다): " + rule);
   const js = fs.readFileSync(path.join(DIR, "desk.js"), "utf8");
   assert(!/ATT_ABBR/.test(js), "칸 글자는 종류 두 글자 그대로다. 한 글자 줄임말 표를 되살리지 않는다");
@@ -996,6 +998,12 @@ function checkDailyWeek() {
   await until(() => A.$("attEd").querySelector(".form-err").textContent.includes("몇 교시까지"), "지각은 교시를 골라야 한다");
   assert(A.$("attAdd").closest(".hd-acts") && A.$("attAdd").closest(".att-ed-head"), "「추가」는 고르개 머리줄 오른쪽 끝 아이콘이다(내용 아래에 두지 않는다)");
   assert(A.$("attEd").lastElementChild.querySelector("#attMemo"), "고르개 맨 아래는 메모 칸이다(그 아래 아무것도 없다)");
+  /* 고를 때마다 표가 깜빡이지 않게: 사유를 눌러도 한 달 표는 그대로 있고 고르개 상자만 갈린다 */
+  const monthEl = A.$("attMonth"), edBox = A.$("attEd");
+  A.d.querySelector('#attEd .att-r [data-v="질병"]').click();
+  assert.strictEqual(A.$("attMonth"), monthEl, "사유를 골라도 한 달 표를 다시 그리지 않는다");
+  assert.notStrictEqual(A.$("attEd"), edBox, "고르개 상자만 갈아 끼운다");
+  assert.strictEqual(A.d.querySelector('#attEd .att-r [data-v="질병"]').getAttribute("aria-pressed"), "true", "고른 사유가 켜진다");
   A.d.querySelector("#attEd .att-ed-item .del").click();
   await until(() => A.d.querySelectorAll("#attEd .att-ed-item").length === 1, "한 건만 지운다");
   A.btn("#attEd", "닫기").click();
