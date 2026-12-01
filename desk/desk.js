@@ -2023,7 +2023,7 @@ function passField(id, label, auto) {
 }
 /* 설정은 장 차례대로 다섯 탭(선생님 지시 2026-11-14). 탭 하나가 묶음 여럿을 위아래로 쌓는다. */
 const SET_TABS = [
-  { key: "year", name: "기본", desc: "학교, 학년도, 나이스 인증키, 잠금과 백업" },
+  { key: "year", name: "기본", desc: "학교, 학년도, 나이스 인증키, 잠금과 백업, 앱 자동 시작" },
   { key: "screen", name: "화면", desc: "위젯 배치와 바로가기" },
   { key: "lesson", name: "수업", desc: "수업 반, 과목, 시간표, 학생 명단" },
   { key: "home", name: "담임", desc: "담임 반과 학생 명단" },
@@ -2071,7 +2071,7 @@ function renderSet() {
     : setTab === "lesson" ? [[yearSection("lesson"), rosterSec("lesson")], [neisSection("lesson"), lessonResetSec()], [baseSection(), ttSection()]]
     : setTab === "home" ? [[yearSection("home")], [rosterSec("home")], []]
     : setTab === "work" ? [[neisSection("work"), calPasteSec()], [gcalSection(), planImportSec()], []]
-    : [[yearSection(), C.body && C.body.pass ? passSection() : null], [neisSection("year"), backupSection()], []];
+    : [[yearSection(), C.body && C.body.pass ? passSection() : null], [neisSection("year"), backupSection(), appSection()], []];
   const col = (list) => h("div", { class: "set-col" }, ...list.filter(Boolean));
   const main = h("div", { class: "set-main", "data-tab": setTab },
     h("div", { class: "set-inner" },
@@ -2166,6 +2166,34 @@ function keepLine() {
     h("p", { class: "set-state", text: keepOn
       ? "이 브라우저에 열쇠를 두었습니다. 비밀번호를 묻지 않고, 한참 안 써도 잠그지 않습니다. 나가기를 누르면 지웁니다."
       : "끄면 열 때마다 비밀번호를 묻고, 아래 시간 동안 안 쓰면 잠급니다." }));
+}
+
+/* 앱판(타우리)만: 윈도를 켤 때 수첩이 저절로 열리게 한다(선생님 지시 2026-12-01).
+   tauri-plugin-autostart 가 윈도 시작 프로그램에 넣고 뺀다. 웹판에는 그런 길이 없어 칸을 안 그린다.
+   플러그인 JS 꾸러미는 안 쓰고(빌드가 없다) 창 기능처럼 core.invoke 로 바로 부른다.
+   허락은 src-tauri/capabilities/default.json 의 autostart:default 다. */
+let autoStart = null;             // null = 아직 안 물어봄
+function appSection() {
+  const core = window.__TAURI__ && window.__TAURI__.core;
+  if (!core) return null;
+  if (autoStart === null) {
+    autoStart = false;
+    core.invoke("plugin:autostart|is_enabled").then(v => { if (v) { autoStart = true; renderSet(); } }).catch(() => {});
+  }
+  const err = h("p", { class: "form-err", role: "alert" });
+  const box = h("input", { type: "checkbox", id: "autoStart", checked: autoStart ? true : null,
+    onchange: async (e) => {
+      const on = e.target.checked;
+      try {
+        await core.invoke(on ? "plugin:autostart|enable" : "plugin:autostart|disable");
+        autoStart = on;
+        toast(on ? "윈도를 켤 때 수첩이 저절로 열립니다" : "저절로 열지 않습니다");
+      } catch (x) { e.target.checked = !on; err.textContent = "바꾸지 못했습니다."; }
+    } });
+  return setSec("앱", [setBlock(null, [
+    setLine("자동 시작", h("label", { class: "check-row" }, box, "윈도를 켤 때 저절로 열기")),
+    h("p", { class: "set-state", text: "켜면 컴퓨터를 켤 때 수첩 창이 함께 열립니다. 위젯으로 깔아 두었으면 깔린 채로 열립니다." }),
+  ])], err);
 }
 
 function yearSection(part) {
@@ -2993,6 +3021,23 @@ function attLegend() {
     h("span", { class: "att-lg-sep" }),
     chip("m 결석 r-미인정", "결석", "미인정"), chip("m 결석 r-질병", "결석", "질병"), chip("m 결석 r-인정", "결석", "출석인정"));
 }
+/* 결석계 자동 생성기(absence/)를 창으로 열고 그 달 출결을 건넨다(선생님 지시 2026-12-01).
+   생성기는 나이스 엑셀을 읽어 쓰는 줄 모양을 그대로 받으므로 거기 읽는 코드를 고치지 않았다.
+   창이 「준비」를 알려 올 때 보낸다(뜨기 전에 보내면 사라진다). 어디에도 저장하지 않는다(학생 이름이 들어 있다). */
+function absenceOpen(rows, cls, ym) {
+  if (rows.length < 2) { toast("이 달에는 넘길 출결 기록이 없습니다"); return; }
+  const g = /^(\d+)-(\d+)$/.exec(cls || "");
+  const win = window.open("./absence/?from=desk", "absence");
+  if (!win) { toast("창을 열지 못했습니다. 팝업 차단을 풀어 주세요."); return; }
+  const send = (e) => {
+    if (e.source !== win || e.origin !== location.origin) return;
+    if (!e.data || e.data.t !== "결석계-준비") return;
+    window.removeEventListener("message", send);
+    win.postMessage({ t: "결석계", rows, gr: g ? g[1] : "", cl: g ? g[2] : "", ym }, location.origin);
+  };
+  window.addEventListener("message", send);
+  setTimeout(() => window.removeEventListener("message", send), 20000);
+}
 /* 한 달 출결표: 그달 평일마다 그 반 출결 문서를 받아(loadMonth) 학생 줄, 날짜 칸으로 놓는다.
    칸에는 종류 두 글자(여러 건이면 띄어 쓴다), 마우스를 올리면 사유와 교시. 칸을 누르면 그날로 가서 고친다. */
 function attMonthView() {
@@ -3039,6 +3084,19 @@ function attMonthView() {
     }
     return `${classLabel(cls)} ${y}년 ${m}월 나이스 출결\n` + (out.length ? out.join("\n") : "올릴 것이 없습니다.");
   };
+  /* 결석계로 넘길 줄: 나이스 엑셀 한 줄 = 출결 한 건. 머리줄을 맨 앞에 둔다(생성기가 열 이름으로 찾는다).
+     이름 숨기기를 켜 두었어도 이름은 넣는다(서류에 들어가야 하는 것이다). */
+  const formRows = () => {
+    const out = [{ n: 1, c: { A: "일자", B: "번호", C: "성명", D: "출결구분", E: "결시교시", F: "사유" } }];
+    for (const r of rows) {
+      const es = ATT_KINDS.flatMap(k => r.cnt[k]).sort((a, b) => a.d.localeCompare(b.d));
+      for (const { d, e } of es) out.push({ n: out.length + 1, c: {
+        A: d, B: String(r.st.n), C: r.st.name || "", D: reasonName(e.r) + e.k,
+        E: e.p.slice().sort((a, b) => a - b).map(i => PERIOD_NAMES[i]).filter(Boolean).join(","),
+        F: e.memo || "" } });
+    }
+    return out;
+  };
   const copy = () => {
     const lines = [];
     for (const r of rows) for (const k of ATT_KINDS) for (const { d, e } of r.cnt[k])
@@ -3059,6 +3117,7 @@ function attMonthView() {
         navBtn("다음 달", CHEV_R, () => goYm(1), ym >= ymOf(today))), [
       attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attMonthCopy", text: "한 달 요약 복사", onclick: () => copyText(copy()) }),
       attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attNeisCopy", text: "나이스 올리기용 복사", onclick: () => copyText(neisList()) }),
+      attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attForm", text: "결석계 만들기", onclick: () => absenceOpen(formRows(), cls, `${y}년 ${m}월`) }),
       attBusy ? h("span", { class: "tip", text: "기록을 모으는 중입니다" }) : null,
       h("div", { class: "att-sum" }, ...ATT_KINDS.map((k, i) => h("span", { class: "k" + (totals[i] ? " " + ["absent", "late", "early", "outk"][i] : "") }, k + " ", h("b", { text: totals[i] + "건" })))),
       legend,

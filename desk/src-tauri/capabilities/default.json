@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "웹판 수첩이 제 창을 위젯으로 깔고 되돌린다",
+  "description": "웹판 수첩이 제 창을 위젯으로 깔고 되돌리고, 자동 시작을 켜고 끈다",
   "windows": ["desk"],
   "remote": {
     "urls": ["https://hoseong911.github.io/*"]
@@ -14,6 +14,7 @@
     "core:window:allow-set-size",
     "core:window:allow-maximize",
     "core:window:allow-unmaximize",
-    "core:window:allow-set-focus"
+    "core:window:allow-set-focus",
+    "autostart:default"
   ]
 }

@@ -26,6 +26,8 @@ pub fn run() {
       }
     }))
     .plugin(tauri_plugin_opener::init())
+    // 윈도를 켤 때 저절로 열기. 켜고 끄는 것은 설정 > 기본 > 앱 의 체크다(desk.js).
+    .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
     .setup(|app| {
       let url = HOME.parse().expect("주소가 바르지 않습니다");
       WebviewWindowBuilder::new(app, "desk", WebviewUrl::External(url))
