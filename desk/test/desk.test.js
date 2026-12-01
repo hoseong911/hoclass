@@ -387,7 +387,7 @@ function checkAttOneScreen() {
   for (const rule of [".att-one { flex: 1 1 auto; min-height: 0; }",
                       ".att-one .att-month-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }",
                       ".att-one .att-below { flex: none; }",
-                      ".att-one .att-below { height: 280px; overflow-y: auto; }",
+                      ".att-one .att-below { height: 300px; overflow-y: auto; }",
                       ".att-one .att-below .att-ed-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }"])
     assert(css.includes(rule), "desk.css 에 이 규칙이 있어야 한다(없으면 아래 칸이 화면 밖으로 밀린다): " + rule);
   const js = fs.readFileSync(path.join(DIR, "desk.js"), "utf8");
@@ -969,6 +969,11 @@ function checkDailyWeek() {
   A.$("setClose").click();
   await until(() => A.$("setPanel").hidden, "설정 닫기");
   await until(() => A.attRows().length === 2 && !A.d.querySelector("#classBody .stu"), "3-9 학생 2명, 카드 명단은 없앴다");
+  A.attCell(0).click();
+  await until(() => A.$("attEd"), "기록 없는 학생도 고르개가 열린다");
+  assert(A.d.querySelector("#attEd .att-ed-list"), "기록이 없을 때도 목록 자리는 둔다(없으면 아래 네 줄이 올라붙어 한 건 적는 순간 내려앉는다)");
+  A.btn("#attEd", "닫기").click();
+  await until(() => !A.$("attEd"), "고르개를 닫는다");
   await A.mark(1, "결석", "질병");
   await until(() => store.has("desk_att/2027_3-9_" + day), "3-9 출결 문서");
 
