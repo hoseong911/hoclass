@@ -2933,9 +2933,11 @@ function attEditor(st, A, day = attDate(), cls = picked()) {
   if (d.i >= list.length) d.i = -1;                  // 다른 기기에서 그 건이 지워졌다
   const fixingOne = d.i >= 0;
   const multi = d.k === "결과", noP = d.k === "결석";
-  const pick = (cls, items, cur, on, off) => h("div", { class: "seg att-pick " + cls }, ...items.map(([v, t]) => h("button", {
+  // 고를 때마다 renderNb() 로 장을 통째로 다시 그리면 한 달 표가 깜빡인다. 고르개 상자만 갈아 끼운다.
+  const redraw = () => { const box = document.getElementById("attEd"); if (box) box.replaceWith(attEditor(st, A, day, cls)); else renderNb(); };
+  const pick = (c, items, cur, on, off) => h("div", { class: "seg att-pick " + c }, ...items.map(([v, t]) => h("button", {
     type: "button", "data-v": String(v), "aria-pressed": String(cur(v)), text: t, disabled: off ? true : null,
-    onclick: off ? null : () => { on(v); renderNb(); } })));
+    onclick: off ? null : () => { on(v); redraw(); } })));
   const err = h("p", { class: "form-err", role: "alert" });
   const memoIn = h("input", { type: "text", id: "attMemo", maxlength: "60", autocomplete: "off", value: d.memo, "aria-label": "메모",
     oninput: (e) => { d.memo = e.target.value; } });
@@ -2955,7 +2957,7 @@ function attEditor(st, A, day = attDate(), cls = picked()) {
     if (d.i === i) attDraft = blankDraft(); else if (d.i > i) d.i -= 1;
     saveEnc(A); renderNb();
   };
-  const pickOne = (e, i) => { attDraft = d.i === i ? blankDraft() : draftOf(e, i); renderNb(); };
+  const pickOne = (e, i) => { attDraft = d.i === i ? blankDraft() : draftOf(e, i); redraw(); };
   return h("section", { class: "att-ed", id: "attEd" },
     hd("h4", (nbKey() === "lesson" ? cls + " " : "") + who(st), [
       h("span", { class: "hd-note", text: mdw(day) }), err,
