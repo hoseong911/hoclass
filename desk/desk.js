@@ -665,7 +665,12 @@ function subscribe(d) {
   d.unsub = d.ref.onSnapshot((snap) => {
     const { fromCache, hasPendingWrites } = snap.metadata;
     if (hasPendingWrites) return;
-    if (!fromCache) { if (!d.confirmed) retryWait = 6000; d.confirmed = true; }
+    if (!fromCache && !d.confirmed) {
+      retryWait = 6000; d.confirmed = true;
+      // 켤 때 부르는 autoWeek 는 저장소가 확인되기 전이라 늘 걸러진다. 확인된 지금 다시 본다.
+      // 이 자리가 없으면 저장본과 클라우드가 같은 날(= 고친 것이 없는 날)에는 시간표를 영영 안 받는다.
+      autoWeek();
+    } else if (!fromCache) d.confirmed = true;
     if (!snap.exists) {
       if (!fromCache) {
         if (d.body) { if (!d.dirty && !d.pendingBody) { d.pendingBody = d.body; flushDoc(d); } }
@@ -3648,7 +3653,7 @@ async function autoWeek() {
   try {
     await fetchWeek(now);
     toast((w === 6 || w === 0 ? "다음 주" : "이번 주") + " 시간표를 나이스에서 받았습니다");
-  } catch (e) { save(true); }
+  } catch (e) { save(true); toast((e && e.message) || "나이스에서 시간표를 받지 못했습니다"); }
   weekBusy = false;
 }
 

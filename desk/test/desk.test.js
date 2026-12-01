@@ -452,9 +452,20 @@ function checkAutoStart() {
     has("desk.js", cmd);
 }
 
+/* 하루 한 번 시간표 받기(2026-12-01 에 엿새 동안 멈춰 있었다): 켤 때 부르는 두 자리(저장본 적용, 시계 첫 똑딱)는
+   저장소가 확인되기 전에 지나가고, 저장본과 클라우드가 같은 날에는 다시 그리지 않아 두 번째 기회가 없었다.
+   가짜 파이어스토어는 4ms 만에 답해 이 어긋남을 흉내 내지 못하므로 자리가 있는지로 지킨다. */
+function checkDailyWeek() {
+  const js = fs.readFileSync(path.join(DIR, "desk.js"), "utf8");
+  const at = js.indexOf("if (!fromCache && !d.confirmed) {");
+  assert(at > 0 && js.slice(at, at + 400).includes("autoWeek();"),
+    "저장소가 처음 확인되는 자리에서 그날 시간표 받기를 다시 봐야 한다");
+}
+
 (async () => {
   checkEntries();
   checkAutoStart();
+  checkDailyWeek();
   checkHiddenRule();
   checkShrinkRules();
   checkWeatherCodes();
