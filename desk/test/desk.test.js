@@ -57,6 +57,13 @@ function renameHoclassStudent(room, idx, newName) {
   b.name = newName; put(p, b);
 }
 
+/* 가짜 나이스의 「특별한 주」 = 이번 달 둘째 월요일. 진도 계획이 만드는 범위(이번 달 1일 ~ 다음 달 끝)에
+   늘 들어 있어야 해서 날짜를 못박지 않는다(2026-11-09 로 박아 두어 12월에 시험하면 그 주가 범위 밖이었다). */
+const SPECIAL_WEEK = (() => { const d = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  while (d.getDay() !== 1) d.setDate(d.getDate() + 1);
+  d.setDate(d.getDate() + 7);
+  return "" + d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0"); })();
+
 const writes = [], hcWrites = [], persistSet = [];   // persistSet: 로그인을 어디에 남기라 했는지(자동 로그인)
 /* 가짜 구글 캘린더: 「교무수첩」 캘린더 하나와 그 일정들(plansync.js 의 fromEvent 모양) */
 const gfake = { token: null, cal: "", events: new Map(), seq: 0, ensures: 0, other: {} };
@@ -169,12 +176,12 @@ function device(ls = {}) {        // ls: 이 기기 브라우저에 미리 있�
       const now = new Date(), ym = String(now.getFullYear()) + String(now.getMonth() + 1).padStart(2, "0");
       if (a[3].slice(0, 6) > ym) return tt;           // 다음 달은 나이스에 아직 없다
       put(0, 4, "3-9", "사회");                        // 월요일 5교시 3-9 사회(3-9 는 역사, 사회 둘 다 가르친다)
-      if (a[3] === "20261109") { put(2, 2, "3-1", "역사"); return tt; }   // 이번 주(설정에 받는 주)는 시간표가 바뀐 특별한 주
+      if (a[3] === SPECIAL_WEEK) { put(2, 2, "3-1", "역사"); return tt; }   // 특별한 주(설정에서 받는 주): 시간표가 바뀌었다
       put(0, 0, "3-1", "역사"); put(3, 1, "3-1", "역사");   // 보통 주: 월 1교시, 목 2교시 3-1 역사
       return tt; },
     loadClassDay: async () => [],
     loadRoomCounts: async () => ({ 1: 10, 2: 10, 3: 10 }),
-    mondayOf: () => "20261109", semesterOf: () => 2, addDays: (y) => y, KEY_HINT: "",
+    mondayOf: () => SPECIAL_WEEK, semesterOf: () => 2, addDays: (y) => y, KEY_HINT: "",
   };
   w.URL.createObjectURL = (blob) => { saved.push(blob); return "blob:fake/" + saved.length; };
   w.URL.revokeObjectURL = () => {};
@@ -434,8 +441,20 @@ function checkWidgetMode() {
   assert(/id="wOpacity"[^>]*hidden/.test(html), "투명 단추는 위젯으로 깔기 전에는 숨는다");
 }
 
+/* 앱판 자동 시작(선생님 지시 2026-12-01): 러스트를 돌릴 수 없으니 켤 길이 다 이어져 있는지를 지킨다.
+   네 곳 중 하나만 빠져도 앱에서 조용히 안 켜진다. */
+function checkAutoStart() {
+  const has = (f, t) => assert(fs.readFileSync(path.join(DIR, f), "utf8").includes(t), f + " 에 " + t + " 가 있어야 자동 시작이 켜진다");
+  has(path.join("src-tauri", "Cargo.toml"), "tauri-plugin-autostart");
+  has(path.join("src-tauri", "src", "lib.rs"), "tauri_plugin_autostart::init");
+  has(path.join("src-tauri", "capabilities", "default.json"), "autostart:default");
+  for (const cmd of ["plugin:autostart|is_enabled", "plugin:autostart|enable", "plugin:autostart|disable"])
+    has("desk.js", cmd);
+}
+
 (async () => {
   checkEntries();
+  checkAutoStart();
   checkHiddenRule();
   checkShrinkRules();
   checkWeatherCodes();
@@ -1020,6 +1039,27 @@ function checkWidgetMode() {
     assert(/^ {2}\d+\/\d+ (질병|출석인정|미인정)(결석|지각|조퇴|결과)/.test(ls[who1 + 1]),
       "날짜 줄은 나이스 구분 이름이다: " + ls[who1 + 1]);
   }
+  /* 결석계 만들기: 생성기 창을 열고 「준비」를 알려 올 때 엑셀 줄 모양으로 건넨다(선생님 지시 2026-12-01) */
+  {
+    let url = "", posted = null;
+    const fakeWin = { postMessage: (d) => { posted = d; } };
+    A.w.open = (u) => { url = u; return fakeWin; };
+    A.$("attForm").click();
+    assert.strictEqual(url, "./absence/?from=desk", "생성기를 같은 자리에서 연다: " + url);
+    assert(!posted, "창이 떴다고 알려 오기 전에는 보내지 않는다");
+    const ev = new A.w.Event("message");
+    Object.assign(ev, { data: { t: "결석계-준비" }, origin: A.w.location.origin, source: fakeWin });
+    A.w.dispatchEvent(ev);
+    await until(() => posted, "준비를 알리면 보낸다");
+    assert.strictEqual(posted.t, "결석계");
+    assert.strictEqual(posted.gr + "-" + posted.cl, "3-9", "학년과 반을 갈라 보낸다");
+    assert.deepStrictEqual(Object.values(posted.rows[0].c), ["일자", "번호", "성명", "출결구분", "결시교시", "사유"], "첫 줄은 열 이름");
+    const one = posted.rows.slice(1).find(r => r.c.D === "질병조퇴");
+    assert(one, "적은 질병조퇴가 넘어간다: " + JSON.stringify(posted.rows.slice(1).map(r => r.c.D)));
+    assert(one.c.A.length === 10 && one.c.A[4] === "-" && one.c.B && one.c.C, "일자, 번호, 성명이 채워진다: " + JSON.stringify(one.c));
+    assert.strictEqual(one.c.E, "6교시", "결시교시는 교시 이름이다: " + one.c.E);
+    assert.strictEqual(one.c.F, "병원 진료", "메모가 사유로 간다: " + one.c.F);
+  }
   // 수업 일수는 날마다 1일 2일 적지 않고 오른쪽 끝 칸에 그달 총 일수만(선생님 지시 2026-11-16)
   assert(!A.d.querySelector("#attMonth tfoot"), "날마다 세던 수업 일수 줄은 걷었다");
   const daysCell = A.d.querySelector("#attMonth tbody td.days-tot");
@@ -1196,7 +1236,12 @@ function checkWidgetMode() {
   assert(A.d.querySelector(".nb-head > #nbSeg") && A.d.querySelector(".nb-head > .nb-tools"), "탭과 도구가 제목 줄에 있다");
   A.tab("month");
   await until(() => A.$("moGrid"), "월간 계획 달력");
-  if (mon.slice(0, 7) !== TODAY.slice(0, 7)) { A.d.querySelector('#classBody [aria-label="다음 달"]').click(); await until(() => A.$("moThis"), "다음 달로"); }
+  // 그 주 월요일이 지난달일 수도 있다(오늘이 1일, 2일인 때). 그때는 앞 달로 간다.
+  if (mon.slice(0, 7) !== TODAY.slice(0, 7)) {
+    const back = mon < TODAY;
+    A.d.querySelector('#classBody [aria-label="' + (back ? "앞 달" : "다음 달") + '"]').click();
+    await until(() => A.$("moThis"), back ? "앞 달로" : "다음 달로");
+  }
   const moCell = () => A.d.querySelector('#moGrid .mo-cell[data-day="' + mon + '"]');
   const moDay = () => monCol();   // 달력 칸을 누르면 그날이 든 주가 주간 계획에도 열린다
   assert(moCell().textContent.includes("교과협의회 자료 준비"), "주간에서 적은 계획이 월간 달력에 보인다");
@@ -1499,10 +1544,14 @@ function checkWidgetMode() {
   await until(() => A.$("genNote") && A.$("genNote").textContent.includes("넣었습니다"), "진도 계획을 만든다", 30000);
   const paRows = () => [...A.$("progAll").querySelectorAll("tbody tr")];
   assert(paRows().length >= 4, "월요일 1교시 3-1 수업이 주마다 들어가 차시가 여럿: " + paRows().length);
-  const nm = new Date().getMonth() + 2 > 12 ? 1 : new Date().getMonth() + 2;
+  const roll = new Date().getMonth() + 2 > 12;
+  const nm = roll ? 1 : new Date().getMonth() + 2;
   const cells31 = () => [...A.$("progAll").querySelectorAll('td.pa-cell[data-cls="3-1"]')].map(td => td.textContent);
-  // 다음 달 7일 이후 = 월요일이 다음 달인 주(나이스 가짜는 그 주를 비워 준다)
-  const late = (t) => t.startsWith(nm + ".") && parseInt(t.split(".")[1]) >= 7;
+  // 월요일이 다음 달인 주(나이스 가짜는 그 주를 비워 준다). 다음 달 첫 월요일부터다.
+  // 7일로 못박으면 12월에 시험할 때 1월 첫 월요일(4~6일)이 이번 달로 세어진다.
+  const nmFirstMon = (() => { const d = new Date(new Date().getFullYear() + (roll ? 1 : 0), nm - 1, 1);
+    while (d.getDay() !== 1) d.setDate(d.getDate() + 1); return d.getDate(); })();
+  const late = (t) => t.startsWith(nm + ".") && parseInt(t.split(".")[1]) >= nmFirstMon;
   assert(!cells31().some(late) && A.$("genNote").textContent.includes("비워 두었습니다"),
     "기초 시간표가 없으면 나이스에 없는 다음 달은 비워 둔다: " + A.$("genNote").textContent);
   /* 기초 시간표(설정 수업 탭): 칸마다 학급과 과목. 나이스에 없는 주를 채운다 */
