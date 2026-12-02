@@ -1084,6 +1084,58 @@ function checkDailyWeek() {
     assert.strictEqual(one.c.E, "6교시", "결시교시는 교시 이름이다: " + one.c.E);
     assert.strictEqual(one.c.F, "병원 진료", "메모가 사유로 간다: " + one.c.F);
   }
+  /* 거꾸로: 나이스 「월별 출결 현황」 엑셀을 수첩에 넣기 (선생님 지시 2026-12-02) */
+  {
+    const dotD = (iso) => iso.slice(0, 4) + "." + iso.slice(5, 7) + "." + iso.slice(8) + ".";
+    const prevSame = prev.slice(0, 7) === day.slice(0, 7);
+    const ROWS = [
+      ["일자", "번호", "성명", "출결구분", "결시교시", "사유"],
+      [dotD(day), "2", "담임둘", "질병지각", "조회,1교시,2교시,", "감기"],
+      [dotD(day), "", "", "출석인정결석", "조회,1교시,2교시,3교시,4교시,종례", "독감"],   // 합쳐진 칸: 위 줄 학생
+      [dotD(day), "1", "담임하나", "기타결석", "조회", "집안일"],                          // 수첩에 없는 출결구분
+      [dotD(day), "9", "없는애", "질병결석", "", ""],                                     // 명단에 없는 번호
+      ...(prevSame ? [[dotD(prev), "2", "담임둘", "질병조퇴", "5교시,6교시,종례", "병원"]] : []),
+    ];
+    A.w.XLSX = { read: () => ({ SheetNames: ["s"], Sheets: { s: ROWS } }), utils: { sheet_to_json: (ws) => ws } };
+    const upNeis = (name) => {
+      Object.defineProperty(A.$("attNeisFile"), "files", { value: [new A.w.File(["x"], name)], configurable: true });
+      A.$("attNeisFile").dispatchEvent(new A.w.Event("change"));
+    };
+    // 다른 반 파일은 받지 않는다(파일 이름의 반을 본다)
+    upNeis("3학년 1반 월별 출결 현황.xlsx");
+    await wait(120);
+    assert(!A.$("attInModal"), "다른 반 파일은 창을 열지 않는다");
+    upNeis("3학년 9반 월별 출결 현황 (2).xlsx");
+    await until(() => A.$("attInModal"), "나이스 출결 넣기 창");
+    const planText = () => A.$("attInPlan").textContent;
+    assert(planText().includes("3학년 9반"), "반과 파일 이름: " + planText());
+    assert(/넣을 것 \d+건/.test(planText()) && planText().includes("못 읽은 줄 2줄"), "읽은 것 요약: " + planText());
+    assert(planText().includes("수첩에 없습니다") && planText().includes("명단에 없는 학생입니다"), "못 읽은 까닭을 적는다: " + planText());
+    assert(!A.attCell(1).textContent.includes("지각"), "넣기를 누르기 전에는 표가 그대로다");
+    A.$("attInApply").click();
+    await until(() => !A.$("attInModal"), "넣으면 창이 닫힌다");
+    await until(() => A.attCell(1).textContent === "지각 결석", "2번 칸에 두 건이 들어온다: " + A.attCell(1).textContent);
+    A.attCell(1).click();
+    await until(() => A.$("attEd"), "고르개");
+    assert(A.$("attEd").textContent.includes("질병지각(2교시까지, 감기)"), "지각은 마지막 교시까지로 읽는다: " + A.$("attEd").textContent);
+    assert(A.$("attEd").textContent.includes("출석인정결석(독감)"), "결석은 교시를 두지 않는다: " + A.$("attEd").textContent);
+    A.btn("#attEd", "닫기").click();
+    await until(() => !A.$("attEd"), "닫는다");
+    assert(A.attCell(0).textContent === "조퇴", "파일에 없는 1번은 그대로다: " + A.attCell(0).textContent);
+    if (prevSame) {
+      await until(() => A.attCell(1, prev).textContent === "조퇴", "지난날도 그날 문서에 들어간다: " + A.attCell(1, prev).textContent);
+      assert.strictEqual(A.attCell(0, prev).textContent, "지각", "그날 다른 학생 기록은 날아가지 않는다");
+    }
+    // 같은 파일을 또 넣으면 바뀔 것이 없다
+    upNeis("3학년 9반 월별 출결 현황 (2).xlsx");
+    await until(() => A.$("attInModal"), "다시 창");
+    assert(planText().includes("넣을 것 0건"), "이미 같은 것은 다시 넣지 않는다: " + planText());
+    assert(A.$("attInApply").disabled, "넣을 것이 없으면 넣기를 못 누른다");
+    A.btn("#attInModal", "닫기").click();
+    await until(() => !A.$("attInModal"), "창을 닫는다");
+    await wait(900);
+    assert(!allStored().includes("담임둘") && !allStored().includes("감기"), "넣은 출결 평문 금지");
+  }
   // 수업 일수는 날마다 1일 2일 적지 않고 오른쪽 끝 칸에 그달 총 일수만(선생님 지시 2026-11-16)
   assert(!A.d.querySelector("#attMonth tfoot"), "날마다 세던 수업 일수 줄은 걷었다");
   const daysCell = A.d.querySelector("#attMonth tbody td.days-tot");
