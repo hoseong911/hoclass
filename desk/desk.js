@@ -3034,22 +3034,27 @@ function attLegend() {
    창이 「준비」를 알려 올 때 보낸다(뜨기 전에 보내면 사라진다). 어디에도 저장하지 않는다(학생 이름이 들어 있다). */
 /* 생성기는 같은 자리(github.io)의 한 페이지라 창을 띄우지 않고 모달 안 틀에 끼운다.
    기록은 틀끼리 말 걸기로 건넨다(생성기가 떴다고 알려 올 때 보낸다. 뜨기 전에 보내면 사라진다). */
-function absenceOpen(rows, cls, ym) {
-  if (rows.length < 2) { toast("이 달에는 넘길 출결 기록이 없습니다"); return; }
+function absenceOpen(cls, ym) {
   const g = /^(\d+)-(\d+)$/.exec(cls || "");
+  const months = attMonths();
   const frame = h("iframe", { class: "abs-frame", id: "absFrame", src: "./absence/?from=desk", title: "결석계 만들기" });
-  const send = (e) => {
-    if (e.source !== frame.contentWindow || e.origin !== location.origin) return;
-    if (!e.data || e.data.t !== "결석계-준비") return;
-    window.removeEventListener("message", send);
-    frame.contentWindow.postMessage({ t: "결석계", rows, gr: g ? g[1] : "", cl: g ? g[2] : "", ym }, location.origin);
+  const sendYm = (m) => frame.contentWindow.postMessage(
+    { t: "결석계", rows: attFormRows(m, cls), gr: g ? g[1] : "", cl: g ? g[2] : "", ym: m, months }, location.origin);
+  // 생성기에서 달을 바꾸면 그 달을 받아 다시 보낸다. 모달을 닫으면 귀를 뗀다.
+  const onMsg = async (e) => {
+    if (!document.getElementById("absModal")) { window.removeEventListener("message", onMsg); return; }
+    if (e.source !== frame.contentWindow || e.origin !== location.origin || !e.data) return;
+    if (e.data.t === "결석계-준비") sendYm(ym);
+    else if (e.data.t === "결석계-월" && months.includes(e.data.ym)) {
+      await attFetchMonth(e.data.ym, cls);
+      if (document.getElementById("absModal")) sendYm(e.data.ym);
+    }
   };
-  window.addEventListener("message", send);
-  setTimeout(() => window.removeEventListener("message", send), 20000);
+  window.addEventListener("message", onMsg);
   openModal({ id: "absModal", title: "결석계 만들기", form: frame, action: null, closeId: "absClose" });
 }
 /* ---------- 거꾸로: 나이스 「월별 출결 현황」 엑셀을 수첩에 넣는다 (선생님 지시 2026-12-02) ----------
-   내보내는 쪽(formRows)의 거꾸로다. 한 줄 = 출결 한 건, 열은 일자, 번호, 성명, 출결구분, 결시교시, 사유.
+   내보내는 쪽(attFormRows)의 거꾸로다. 한 줄 = 출결 한 건, 열은 일자, 번호, 성명, 출결구분, 결시교시, 사유.
    나이스는 이어진 날을 묶어 번호, 성명 칸을 합치므로 빈 칸은 위 줄 것을 이어 쓴다.
    **파일에 적힌 학생과 날만 손댄다**: 그 밖의 학생, 날에 적어 둔 것은 건드리지 않는다.
    같은 학생 같은 날에 수첩에 다른 것이 적혀 있으면 나이스 것으로 바꾼다(나이스가 정본이다). */
@@ -3219,19 +3224,6 @@ function attMonthView() {
     }
     return `${classLabel(cls)} ${y}년 ${m}월 나이스 출결\n` + (out.length ? out.join("\n") : "올릴 것이 없습니다.");
   };
-  /* 결석계로 넘길 줄: 나이스 엑셀 한 줄 = 출결 한 건. 머리줄을 맨 앞에 둔다(생성기가 열 이름으로 찾는다).
-     이름 숨기기를 켜 두었어도 이름은 넣는다(서류에 들어가야 하는 것이다). */
-  const formRows = () => {
-    const out = [{ n: 1, c: { A: "일자", B: "번호", C: "성명", D: "출결구분", E: "결시교시", F: "사유" } }];
-    for (const r of rows) {
-      const es = ATT_KINDS.flatMap(k => r.cnt[k]).sort((a, b) => a.d.localeCompare(b.d));
-      for (const { d, e } of es) out.push({ n: out.length + 1, c: {
-        A: d, B: String(r.st.n), C: r.st.name || "", D: reasonName(e.r) + e.k,
-        E: e.p.slice().sort((a, b) => a - b).map(i => PERIOD_NAMES[i]).filter(Boolean).join(","),
-        F: e.memo || "" } });
-    }
-    return out;
-  };
   const copy = () => {
     const lines = [];
     for (const r of rows) for (const k of ATT_KINDS) for (const { d, e } of r.cnt[k])
@@ -3258,7 +3250,7 @@ function attMonthView() {
         navBtn("다음 달", CHEV_R, () => goYm(1), ym >= ymOf(today))), [
       attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attMonthCopy", text: "한 달 요약 복사", onclick: () => copyText(copy()) }),
       attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attNeisCopy", text: "나이스 올리기용 복사", onclick: () => copyText(neisList()) }),
-      attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attForm", text: "결석계 만들기", onclick: () => absenceOpen(formRows(), cls, `${y}년 ${m}월`) }),
+      attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attForm", text: "결석계 만들기", onclick: () => absenceOpen(cls, ym) }),
       attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attNeisIn", text: "나이스 파일 넣기", onclick: () => { neisIn.value = ""; neisIn.click(); } }),
       attBusy ? null : neisIn,
       attBusy ? h("span", { class: "tip", text: "기록을 모으는 중입니다" }) : null,
@@ -3722,16 +3714,45 @@ async function fetchAtt(key) {
     attCache.set(key, snap.exists ? await unseal(dataKey, key, snap.data()) : null);
   } catch (e) { attCache.set(key, null); }
 }
+// 한 달치 출결 문서를 받아 둔다. 화면과 상관없이 쓰려고 떼어 두었다(결석계 달 고르기).
+async function attFetchMonth(ym, cls) {
+  for (const day of monthDays(ym)) {
+    if (day > todayKey()) break;
+    await fetchAtt(attKeyOf(day, cls));
+  }
+}
 async function loadMonth(ym, cls) {
   if (attBusy) return;
   attBusy = true; renderBook();
-  try {
+  try { await attFetchMonth(ym, cls); attLoaded = ym + "|" + cls; }
+  finally { attBusy = false; renderBook(); }
+}
+/* 결석계 생성기로 넘길 줄: 나이스 엑셀 한 줄 = 출결 한 건. 머리줄을 맨 앞에 둔다(생성기가 열 이름으로 찾는다).
+   이름 숨기기를 켜 두었어도 이름은 넣는다(서류에 들어가야 하는 것이다). */
+function attFormRows(ym, cls) {
+  const out = [{ n: 1, c: { A: "일자", B: "번호", C: "성명", D: "출결구분", E: "결시교시", F: "사유" } }];
+  for (const st of rosterOf(cls)) {
+    const es = [];
     for (const day of monthDays(ym)) {
       if (day > todayKey()) break;
-      await fetchAtt(attKeyOf(day, cls));
+      for (const e of entriesOf(attValueOf(day, cls), st.id)) es.push({ day, e });
     }
-    attLoaded = ym + "|" + cls;
-  } finally { attBusy = false; renderBook(); }
+    es.sort((a, b) => a.day.localeCompare(b.day) || ATT_KINDS.indexOf(a.e.k) - ATT_KINDS.indexOf(b.e.k));
+    for (const { day, e } of es) out.push({ n: out.length + 1, c: {
+      A: day, B: String(st.n), C: st.name || "", D: reasonName(e.r) + e.k,
+      E: e.p.slice().sort((a, b) => a - b).map(i => PERIOD_NAMES[i]).filter(Boolean).join(","),
+      F: e.memo || "" } });
+  }
+  return out;
+}
+// 결석계에서 고를 수 있는 달: 이번 달까지 열두 달
+function attMonths() {
+  const t = parseDate(todayKey()), out = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(t.getFullYear(), t.getMonth() - i, 1);
+    out.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`);
+  }
+  return out;
 }
 function countFor(cls, sid, ym) {
   const out = { 결석: 0, 지각: 0, 조퇴: 0, 결과: 0, days: 0 };

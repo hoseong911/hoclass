@@ -1088,6 +1088,18 @@ function checkDailyWeek() {
     assert(one.c.A.length === 10 && one.c.A[4] === "-" && one.c.B && one.c.C, "일자, 번호, 성명이 채워진다: " + JSON.stringify(one.c));
     assert.strictEqual(one.c.E, "6교시", "결시교시는 교시 이름이다: " + one.c.E);
     assert.strictEqual(one.c.F, "병원 진료", "메모가 사유로 간다: " + one.c.F);
+    // 달 고르기: 고를 달 열두 개를 같이 보내고, 생성기가 달을 바꿔 달라면 그 달을 받아 다시 보낸다
+    const months = posted.months;
+    assert(Array.isArray(months) && months.length === 12 && months[11] === todayKey().slice(0, 7),
+      "이번 달까지 열두 달을 같이 보낸다: " + JSON.stringify(months));
+    assert.strictEqual(posted.ym, todayKey().slice(0, 7), "처음 보내는 달은 보고 있던 달");
+    posted = null;
+    const ev2 = new A.w.Event("message");
+    Object.assign(ev2, { data: { t: "결석계-월", ym: months[0] }, origin: A.w.location.origin, source: fw });
+    A.w.dispatchEvent(ev2);
+    await until(() => posted, "달을 바꿔 달라면 그 달을 보낸다");
+    assert.strictEqual(posted.ym, months[0], "바꿔 달란 달을 보낸다");
+    assert.strictEqual(posted.rows.length, 1, "기록이 없는 달은 머리줄만 간다");
     A.btn("#absModal", "닫기").click();
     await until(() => !A.$("absModal"), "모달을 닫는다");
   }
