@@ -1,12 +1,12 @@
 /* 결석계 자동 생성기(absence/index.html)가 수첩이 보내는 줄을 그대로 읽는지 본다.
-   줄 모양은 desk.js 의 formRows() 가 만드는 것과 같아야 한다. 어긋나면 서류가 한 장도 안 나온다. */
+   줄 모양은 desk.js 의 attFormRows() 가 만드는 것과 같아야 한다. 어긋나면 서류가 한 장도 안 나온다. */
 const fs = require("fs"), path = require("path"), assert = require("assert");
 
 const src = fs.readFileSync(path.join(__dirname, "..", "absence", "index.html"), "utf8");
 const a = src.indexOf("/* ---------- 날짜 ---------- */");
 const b = src.indexOf("/* ---------- 한글 파일 만들기 ---------- */");
 assert(a > 0 && b > a, "생성기에서 날짜와 분기 코드를 못 찾았다");
-const { buildGroups, toValues } = new Function(src.slice(a, b) + "; return { buildGroups, toValues };")();
+const { buildGroups, toValues, defaultForm } = new Function(src.slice(a, b) + "; return { buildGroups, toValues, defaultForm };")();
 
 /* 수첩이 보내는 줄: 머리줄 + 출결 한 건마다 한 줄 */
 const rows = [{ n: 1, c: { A: "일자", B: "번호", C: "성명", D: "출결구분", E: "결시교시", F: "사유" } }];
@@ -39,5 +39,17 @@ assert.strictEqual(p.기간2, "2026년 11월 12일 종례까지");
 
 /* 금요일 결석의 작성일은 다음 주 월요일(토, 일, 공휴일은 미룬다) */
 assert.strictEqual(toValues(groups[2], "담임확인서", base).작성일, "2026년 11월 23일");
+
+/* 표 앞 체크를 켤 때 고르는 서류: 자동 판정이 있으면 그것, 없으면 결석은 신고서, 나머지는 담임확인서 */
+assert.strictEqual(defaultForm(groups[0]), "결석신고서", "자동 판정을 그대로 쓴다");
+assert.strictEqual(defaultForm(groups[1]), "담임확인서", "질병조퇴는 담임확인서");
+assert.strictEqual(defaultForm(groups[3]), "담임확인서", "미인정지각은 담임확인서");
+assert.strictEqual(defaultForm({ gubun: "미인정결석", auto: "" }), "결석신고서", "결석은 결석신고서");
+
+/* 수첩이 보내는 머리줄이 바뀌면 서류가 한 장도 안 나온다 */
+const deskSrc = fs.readFileSync(path.join(__dirname, "..", "desk.js"), "utf8");
+const 떼낸것 = deskSrc.slice(deskSrc.indexOf("function attFormRows"), deskSrc.indexOf("function attMonths"));
+for (const col of ["일자", "번호", "성명", "출결구분", "결시교시", "사유"])
+  assert(떼낸것.includes('"' + col + '"'), "attFormRows 머리줄에 " + col + " 이 있어야 한다");
 
 console.log("결석계 넘기기 셈 통과");

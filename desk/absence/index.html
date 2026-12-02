@@ -91,6 +91,9 @@
 <div id="paneA">
   <section class="card">
     <h2><span class="num">2</span>출결 현황 엑셀</h2>
+    <div class="row hide" id="deskPick" style="margin-bottom:14px">
+      <div><label>수첩에서 받을 달</label><select id="deskYm" style="min-width:120px"></select></div>
+    </div>
     <div id="drop">
       <b>여기에 엑셀 파일을 끌어다 놓으세요</b>
       눌러서 고를 수도 있습니다 (.xlsx)
@@ -539,6 +542,10 @@ function pickForm(gubun, sayu){
   }
   return '';
 }
+/* 체크를 켤 때 고를 서류. 자동 판정이 있으면 그것, 없으면 결석은 결석신고서, 나머지는 담임확인서 */
+function defaultForm(g){
+  return g.auto || (String(g.gubun||'').includes('결석') ? '결석신고서' : '담임확인서');
+}
 
 /* ---------- 결시교시 ---------- */
 function periods(v){
@@ -679,24 +686,46 @@ function render(){
     + '<div>결석 신고서 <b>' + n3 + '</b>장</div>'
     + '<div>안 만듦 <b>' + n0 + '</b>건</div>';
 
-  let h = '<tr><th class="c">번호</th><th>성명</th><th>기간</th><th>출결구분</th><th>사유</th><th class="c">만들 서류</th></tr>';
+  const on = GROUPS.filter(g=>g.form).length;
+  let h = '<tr><th class="c"><input type="checkbox" id="ckAll"' + (on===GROUPS.length?' checked':'') + '></th>'
+    + '<th class="c">만들 서류</th><th class="c">번호</th><th>성명</th><th>기간</th><th>출결구분</th><th>사유</th></tr>';
   GROUPS.forEach((g,i)=>{
     const 기간 = g.days>1 ? (g.from.m+'.'+g.from.d+' ~ '+g.to.m+'.'+g.to.d+' ('+g.days+'일)')
                           : (g.from.m+'월 '+g.from.d+'일');
     const cls = g.form ? '' : ' class="off"';
-    const sel = '<select data-i="' + i + '" class="' + (g.form==='담임확인서'?'f2':g.form==='결석신고서'?'f3':'') + '">'
-      + ['','담임확인서','결석신고서'].map(v =>
-          '<option value="' + v + '"' + (g.form===v?' selected':'') + '>' + (v||'안 만듦') + '</option>').join('')
+    const now = g.form || g.pick || defaultForm(g);
+    const ck = '<input type="checkbox" class="ck" data-i="' + i + '"' + (g.form?' checked':'') + '>';
+    const sel = '<select data-i="' + i + '"' + (g.form?'':' disabled')
+      + ' class="' + (g.form==='담임확인서'?'f2':g.form==='결석신고서'?'f3':'') + '">'
+      + ['담임확인서','결석신고서'].map(v =>
+          '<option value="' + v + '"' + (now===v?' selected':'') + '>' + v + '</option>').join('')
       + '</select>';
-    h += '<tr' + cls + '><td class="c">' + g.no + '</td><td>' + g.name + '</td><td>' + 기간
-      + '</td><td><span class="tag">' + g.gubun + '</span></td><td>' + (g.sayu||'')
-      + '</td><td class="c">' + sel + '</td></tr>';
+    h += '<tr' + cls + '><td class="c">' + ck + '</td><td class="c">' + sel
+      + '</td><td class="c">' + g.no + '</td><td>' + g.name + '</td><td>' + 기간
+      + '</td><td><span class="tag">' + g.gubun + '</span></td><td>' + (g.sayu||'') + '</td></tr>';
   });
   $('tbl').innerHTML = h;
   $('tbl').querySelectorAll('select').forEach(s=>{
     s.addEventListener('change', e=>{
-      GROUPS[+e.target.dataset.i].form = e.target.value; render();
+      const g = GROUPS[+e.target.dataset.i];
+      g.form = e.target.value; g.pick = g.form; render();
     });
+  });
+  $('tbl').querySelectorAll('.ck').forEach(c=>{
+    c.addEventListener('change', e=>{
+      const g = GROUPS[+e.target.dataset.i];
+      if(e.target.checked){ g.form = g.pick || defaultForm(g); }
+      else { g.pick = g.form || g.pick; g.form = ''; }
+      render();
+    });
+  });
+  $('ckAll').indeterminate = on > 0 && on < GROUPS.length;
+  $('ckAll').addEventListener('change', e=>{
+    for(const g of GROUPS){
+      if(e.target.checked){ g.form = g.form || g.pick || defaultForm(g); }
+      else { g.pick = g.form || g.pick; g.form = ''; }
+    }
+    render();
   });
 
   let note = '';
@@ -734,6 +763,12 @@ if(/[?&]from=desk/.test(location.search)){
   $('fromDesk').classList.remove('hide');
   let got = false;
   const host = window.opener || window.parent;   // 수첩이 모달 안 틀로 띄우면 opener 가 없다
+  const ymLabel = (s) => /^\d{4}-\d{2}$/.test(s||'') ? (s.slice(0,4) + '년 ' + (+s.slice(5)) + '월') : (s||'');
+  const ask = (ym) => {
+    $('deskYm').disabled = true;
+    $('fmsg').innerHTML = '<div class="msg">' + ymLabel(ym) + ' 기록을 받고 있습니다.</div>';
+    try{ host.postMessage({t:'결석계-월', ym}, location.origin); }catch(e){}
+  };
   window.addEventListener('message', e => {
     if(e.origin !== location.origin || e.source !== host) return;
     const m = e.data;
@@ -741,17 +776,26 @@ if(/[?&]from=desk/.test(location.search)){
     got = true;
     if(m.gr) $('gr').value = m.gr;
     if(m.cl) $('cl').value = m.cl;
+    if(Array.isArray(m.months) && m.months.length){
+      $('deskPick').classList.remove('hide');
+      $('deskYm').innerHTML = m.months.map(s =>
+        '<option value="' + s + '"' + (s===m.ym?' selected':'') + '>' + ymLabel(s) + '</option>').join('');
+    }
+    $('deskYm').disabled = false;
     try{
       const r = buildGroups(m.rows);
       GROUPS = r.groups; SKIPPED = r.skipped; HIDDEN = 0;
-      $('fmsg').innerHTML = '<div class="msg ok">수첩에서 <b>' + (m.rows.length-1) + '건</b>을 받았습니다'
-        + (m.ym ? ' (' + m.ym + ')' : '') + '. 만들 서류를 아래에서 확인해 주세요.</div>';
+      $('fmsg').innerHTML = GROUPS.length
+        ? '<div class="msg ok">수첩에서 <b>' + (m.rows.length-1) + '건</b>을 받았습니다 ('
+          + ymLabel(m.ym) + '). 만들 서류를 아래에서 골라 주세요.</div>'
+        : '<div class="msg warn">' + ymLabel(m.ym) + '에는 넘길 출결 기록이 없습니다.</div>';
       render();
     }catch(err){
       GROUPS = []; SKIPPED = [];
       $('fmsg').innerHTML = '<div class="msg err">' + (err.message||err) + '</div>';
     }
   });
+  $('deskYm').addEventListener('change', e => ask(e.target.value));
   try{ host.postMessage({t:'결석계-준비'}, location.origin); }catch(e){}
   // 창이 수첩과 말을 못 섞었을 때(opener 가 없는 등) 빈 화면으로 두지 않는다
   setTimeout(()=>{ if(!got) $('fmsg').innerHTML =
