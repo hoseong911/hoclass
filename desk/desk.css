@@ -1329,6 +1329,9 @@ body.set-on .pagebar, body.set-on .tools { display: none; }
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
 }
 .modal-card .book-form { border: 0; padding: 0; }
+/* 결석계 만들기 창: 생성기 페이지를 그대로 끼운다 */
+#absModal .modal-card { width: min(1180px, 100%); height: calc(100vh - 32px); overflow: hidden; }
+.abs-frame { flex: 1 1 auto; min-height: 0; width: 100%; border: 0; border-radius: 10px; background: var(--surface); }
 .modal-card .row { justify-content: flex-end; }
 
 /* ══════════ 글 쓰는 칸(textarea)이 잘 보이게(선생님 지적 2026-11-14) ══════════ */

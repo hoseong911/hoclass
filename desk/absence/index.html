@@ -733,8 +733,9 @@ $('dl3').addEventListener('click', ()=>{
 if(/[?&]from=desk/.test(location.search)){
   $('fromDesk').classList.remove('hide');
   let got = false;
+  const host = window.opener || window.parent;   // 수첩이 모달 안 틀로 띄우면 opener 가 없다
   window.addEventListener('message', e => {
-    if(e.origin !== location.origin || e.source !== window.opener) return;
+    if(e.origin !== location.origin || e.source !== host) return;
     const m = e.data;
     if(!m || m.t !== '결석계' || !Array.isArray(m.rows)) return;
     got = true;
@@ -751,7 +752,7 @@ if(/[?&]from=desk/.test(location.search)){
       $('fmsg').innerHTML = '<div class="msg err">' + (err.message||err) + '</div>';
     }
   });
-  try{ window.opener.postMessage({t:'결석계-준비'}, location.origin); }catch(e){}
+  try{ host.postMessage({t:'결석계-준비'}, location.origin); }catch(e){}
   // 창이 수첩과 말을 못 섞었을 때(opener 가 없는 등) 빈 화면으로 두지 않는다
   setTimeout(()=>{ if(!got) $('fmsg').innerHTML =
     '<div class="msg err">수첩에서 기록을 받지 못했습니다. 수첩에서 다시 누르거나, 아래에 엑셀을 올려 주세요.</div>'; }, 4000);

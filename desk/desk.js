@@ -3032,19 +3032,21 @@ function attLegend() {
 /* 결석계 자동 생성기(absence/)를 창으로 열고 그 달 출결을 건넨다(선생님 지시 2026-12-01).
    생성기는 나이스 엑셀을 읽어 쓰는 줄 모양을 그대로 받으므로 거기 읽는 코드를 고치지 않았다.
    창이 「준비」를 알려 올 때 보낸다(뜨기 전에 보내면 사라진다). 어디에도 저장하지 않는다(학생 이름이 들어 있다). */
+/* 생성기는 같은 자리(github.io)의 한 페이지라 창을 띄우지 않고 모달 안 틀에 끼운다.
+   기록은 틀끼리 말 걸기로 건넨다(생성기가 떴다고 알려 올 때 보낸다. 뜨기 전에 보내면 사라진다). */
 function absenceOpen(rows, cls, ym) {
   if (rows.length < 2) { toast("이 달에는 넘길 출결 기록이 없습니다"); return; }
   const g = /^(\d+)-(\d+)$/.exec(cls || "");
-  const win = window.open("./absence/?from=desk", "absence");
-  if (!win) { toast("창을 열지 못했습니다. 팝업 차단을 풀어 주세요."); return; }
+  const frame = h("iframe", { class: "abs-frame", id: "absFrame", src: "./absence/?from=desk", title: "결석계 만들기" });
   const send = (e) => {
-    if (e.source !== win || e.origin !== location.origin) return;
+    if (e.source !== frame.contentWindow || e.origin !== location.origin) return;
     if (!e.data || e.data.t !== "결석계-준비") return;
     window.removeEventListener("message", send);
-    win.postMessage({ t: "결석계", rows, gr: g ? g[1] : "", cl: g ? g[2] : "", ym }, location.origin);
+    frame.contentWindow.postMessage({ t: "결석계", rows, gr: g ? g[1] : "", cl: g ? g[2] : "", ym }, location.origin);
   };
   window.addEventListener("message", send);
   setTimeout(() => window.removeEventListener("message", send), 20000);
+  openModal({ id: "absModal", title: "결석계 만들기", form: frame, action: null, closeId: "absClose" });
 }
 /* ---------- 거꾸로: 나이스 「월별 출결 현황」 엑셀을 수첩에 넣는다 (선생님 지시 2026-12-02) ----------
    내보내는 쪽(formRows)의 거꾸로다. 한 줄 = 출결 한 건, 열은 일자, 번호, 성명, 출결구분, 결시교시, 사유.

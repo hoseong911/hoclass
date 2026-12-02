@@ -1063,16 +1063,21 @@ function checkDailyWeek() {
     assert(/^ {2}\d+\/\d+ (질병|출석인정|미인정)(결석|지각|조퇴|결과)/.test(ls[who1 + 1]),
       "날짜 줄은 나이스 구분 이름이다: " + ls[who1 + 1]);
   }
-  /* 결석계 만들기: 생성기 창을 열고 「준비」를 알려 올 때 엑셀 줄 모양으로 건넨다(선생님 지시 2026-12-01) */
+  /* 결석계 만들기: 창이 아니라 모달 안 틀에 생성기를 띄우고 「준비」를 알려 올 때 엑셀 줄 모양으로 건넨다
+     (선생님 지시 2026-12-01, 모달로 바꾼 것은 2026-12-02) */
   {
-    let url = "", posted = null;
-    const fakeWin = { postMessage: (d) => { posted = d; } };
-    A.w.open = (u) => { url = u; return fakeWin; };
+    let posted = null;
+    A.w.open = () => { throw new Error("창을 열지 않는다"); };
     A.$("attForm").click();
-    assert.strictEqual(url, "./absence/?from=desk", "생성기를 같은 자리에서 연다: " + url);
-    assert(!posted, "창이 떴다고 알려 오기 전에는 보내지 않는다");
+    const frame = A.$("absFrame");
+    assert(A.$("absModal") && frame && frame.tagName === "IFRAME", "모달 안 틀에 띄운다");
+    assert.strictEqual(frame.getAttribute("src"), "./absence/?from=desk", "생성기를 같은 자리에서 띄운다: " + frame.getAttribute("src"));
+    const fw = frame.contentWindow;
+    assert(fw, "틀 안 창");
+    fw.postMessage = (d) => { posted = d; };
+    assert(!posted, "생성기가 떴다고 알려 오기 전에는 보내지 않는다");
     const ev = new A.w.Event("message");
-    Object.assign(ev, { data: { t: "결석계-준비" }, origin: A.w.location.origin, source: fakeWin });
+    Object.assign(ev, { data: { t: "결석계-준비" }, origin: A.w.location.origin, source: fw });
     A.w.dispatchEvent(ev);
     await until(() => posted, "준비를 알리면 보낸다");
     assert.strictEqual(posted.t, "결석계");
@@ -1083,6 +1088,8 @@ function checkDailyWeek() {
     assert(one.c.A.length === 10 && one.c.A[4] === "-" && one.c.B && one.c.C, "일자, 번호, 성명이 채워진다: " + JSON.stringify(one.c));
     assert.strictEqual(one.c.E, "6교시", "결시교시는 교시 이름이다: " + one.c.E);
     assert.strictEqual(one.c.F, "병원 진료", "메모가 사유로 간다: " + one.c.F);
+    A.btn("#absModal", "닫기").click();
+    await until(() => !A.$("absModal"), "모달을 닫는다");
   }
   /* 거꾸로: 나이스 「월별 출결 현황」 엑셀을 수첩에 넣기 (선생님 지시 2026-12-02) */
   {
