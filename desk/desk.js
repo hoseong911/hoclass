@@ -3046,6 +3046,131 @@ function absenceOpen(rows, cls, ym) {
   window.addEventListener("message", send);
   setTimeout(() => window.removeEventListener("message", send), 20000);
 }
+/* ---------- 거꾸로: 나이스 「월별 출결 현황」 엑셀을 수첩에 넣는다 (선생님 지시 2026-12-02) ----------
+   내보내는 쪽(formRows)의 거꾸로다. 한 줄 = 출결 한 건, 열은 일자, 번호, 성명, 출결구분, 결시교시, 사유.
+   나이스는 이어진 날을 묶어 번호, 성명 칸을 합치므로 빈 칸은 위 줄 것을 이어 쓴다.
+   **파일에 적힌 학생과 날만 손댄다**: 그 밖의 학생, 날에 적어 둔 것은 건드리지 않는다.
+   같은 학생 같은 날에 수첩에 다른 것이 적혀 있으면 나이스 것으로 바꾼다(나이스가 정본이다). */
+const neisDay = (v) => { const m = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})/.exec(String(v == null ? "" : v)); return m ? `${m[1]}-${pad(+m[2])}-${pad(+m[3])}` : ""; };
+// 파일 이름에 반이 있으면(나이스는 「3학년 6반 월별 출결 현황.xlsx」로 준다) 고른 반과 견준다
+const fileCls = (name) => { const m = /(\d+)\s*학년\s*(\d+)\s*반/.exec(String(name == null ? "" : name)); return m ? Number(m[1]) + "-" + Number(m[2]) : ""; };
+// "질병결석", "출석인정조퇴" 를 { k, r } 로. reasonName(r) + e.k 의 거꾸로다.
+function neisKind(s) {
+  const t = String(s == null ? "" : s).replace(/\s+/g, "");
+  const k = ATT_KINDS.find(x => t.endsWith(x));
+  if (!k) return null;
+  const head = t.slice(0, t.length - k.length);
+  const r = (ATT_REASONS.find(([, n]) => n === head) || [])[0];
+  return r ? { k, r } : null;
+}
+/* 결시교시 칸("조회,1교시,2교시,")을 수첩의 p 로. 수첩은 지각이면 몇 교시까지(마지막 교시),
+   조퇴면 몇 교시부터(첫 교시) 한 칸만 두고, 결과는 빠진 교시를 다 둔다. 결석은 교시를 두지 않는다. */
+function neisPeriods(s, k) {
+  if (k === "결석") return { p: [] };
+  const idx = String(s == null ? "" : s).split(",").map(x => x.trim()).filter(Boolean).map(n => PERIOD_NAMES.indexOf(n));
+  if (!idx.length || idx.some(i => i < 0)) return { why: "결시교시를 읽지 못했습니다" };
+  idx.sort((a, b) => a - b);
+  return { p: k === "지각" ? [idx[idx.length - 1]] : k === "조퇴" ? [idx[0]] : idx };
+}
+// 이미 같은 것인지: 적은 차례는 달라도 같은 것으로 본다(쓸데없이 다시 저장하지 않게)
+const sameEntries = (a, b) => a.length === b.length &&
+  JSON.stringify(a.map(e => entryText(e)).sort()) === JSON.stringify(b.map(e => entryText(e)).sort());
+function parseNeisAtt(rows, list) {
+  const clean = (x) => String(x == null ? "" : x).replace(/\s+/g, "");
+  const at = rows.findIndex(r => r.some(c => clean(c) === "출결구분"));
+  if (at < 0) throw new Error("나이스 월별 출결 현황 파일이 아닙니다. 출결구분 칸을 찾지 못했습니다.");
+  const head = rows[at].map(clean), col = (re) => head.findIndex(c => re.test(c));
+  const ci = { d: col(/^일자$/), n: col(/^번호$/), nm: col(/^(성명|이름)$/), k: col(/^출결구분$/), p: col(/^결시교시$/), r: col(/^사유$/) };
+  if (ci.d < 0 || (ci.n < 0 && ci.nm < 0)) throw new Error("파일에 일자 칸과 번호(또는 성명) 칸이 있어야 합니다.");
+  const byDay = {}, skip = [];
+  let no = "", name = "", n = 0;
+  for (const r of rows.slice(at + 1)) {
+    const get = (i) => i < 0 ? "" : String(r[i] == null ? "" : r[i]).trim();
+    const day = neisDay(get(ci.d)), kindText = get(ci.k);
+    if (!day && !kindText) continue;                             // 빈 줄
+    no = get(ci.n) || no; name = get(ci.nm) || name;             // 합쳐진 칸은 위 줄 것을 이어 쓴다
+    n++;
+    const where = [day ? dotDate(day) : get(ci.d) || "날짜 없음", no ? no + "번" : "", name].filter(Boolean).join(" ");
+    const bad = (why) => skip.push({ where, why });
+    if (!day) { bad("일자를 읽지 못했습니다"); continue; }
+    const kind = neisKind(kindText);
+    if (!kind) { bad("출결구분 「" + (kindText || "빈 칸") + "」 은 수첩에 없습니다"); continue; }
+    const byNo = no ? list.find(s => String(s.n) === String(Number(no))) : null;
+    const st = byNo || (name ? list.find(s => s.name === name) : null);
+    if (!st) { bad("명단에 없는 학생입니다"); continue; }
+    // 번호와 이름이 어긋나면 넣지 않는다(남의 기록이 붙으면 되돌릴 수가 없다)
+    if (name && st.name && st.name !== name) { bad("명단에는 " + st.n + "번이 " + st.name + " 입니다"); continue; }
+    const ps = neisPeriods(get(ci.p), kind.k);
+    if (ps.why) { bad(ps.why); continue; }
+    const e = { k: kind.k, r: kind.r, p: ps.p, memo: get(ci.r).slice(0, 60) };
+    byDay[day] = byDay[day] || {};
+    (byDay[day][st.id] = byDay[day][st.id] || []).push(e);
+  }
+  return { byDay, skip, n };
+}
+/* 그날 출결 문서를 지금 바로 읽는다. 쌓아 둔 사본(attCache)을 믿지 않는다: 못 받은 날이 빈 날로
+   들어 있어서, 그것 위에 쓰면 그날 다른 학생 기록이 날아간다. 못 읽으면 던져서 넣기를 멈춘다. */
+async function readAttNow(key) {
+  const A = docs.att;
+  if (A && A.key === key && A.ready) return A.value;
+  if (!cloud || !dataKey) throw new Error("저장소에 닿지 않습니다. 잠시 뒤에 다시 해 주세요.");
+  const snap = await cloud(key).get();
+  return snap.exists ? await unseal(dataKey, key, snap.data()) : null;
+}
+// 열어 둔 날이면 그 문서로, 지난날이면 봉해서 바로 쓴다(날마다 문서를 열고 닫지 않게)
+async function putAttDay(key, value) {
+  const A = docs.att;
+  if (A && A.key === key && A.ready) { A.value = value; saveEnc(A); return; }
+  if (!cloud || !dataKey) throw new Error("저장소에 닿지 않습니다. 잠시 뒤에 다시 해 주세요.");
+  const body = { ...docTags(key), ...(await seal(dataKey, key, value)) };
+  await cloud(key).set(body);
+  lsSet(key, body); attCache.set(key, value);
+}
+async function makeAttInPlan(f, cls, list) {
+  const fc = fileCls(f.name);
+  if (fc && fc !== cls) throw new Error("이 파일은 " + classLabel(fc) + " 것입니다. " + classLabel(fc) + "을 고른 뒤에 넣어 주세요.");
+  const { byDay, skip, n } = parseNeisAtt(await readRosterFile(f), list);
+  const days = [];
+  for (const day of Object.keys(byDay).sort()) {
+    const key = attKeyOf(day, cls), cur = await readAttNow(key);
+    const marks = { ...marksIn(cur) };
+    let put = 0, same = 0;
+    for (const sid of Object.keys(byDay[day])) {
+      if (sameEntries(entriesOf(cur, sid), byDay[day][sid])) { same++; continue; }
+      marks[sid] = byDay[day][sid]; put++;
+    }
+    days.push({ day, key, value: { ...(cur || {}), marks }, put, same });
+  }
+  return { from: f.name, cls, days, skip, n };
+}
+/* 넣기 전에 무엇이 들어가는지 보여 준다(바로 넣지 않는다: 되돌리기가 없다). */
+function openAttInModal(plan) {
+  const put = plan.days.reduce((a, d) => a + d.put, 0), same = plan.days.reduce((a, d) => a + d.same, 0);
+  const err = h("p", { class: "form-err", role: "alert" });
+  const apply = h("button", { class: "btn small", type: "button", id: "attInApply", text: "넣기", "aria-label": "나이스 출결 넣기",
+    disabled: put ? null : true, onclick: async (ev) => {
+      const b = ev.currentTarget; b.disabled = true; err.textContent = "";
+      try { for (const d of plan.days) if (d.put) await putAttDay(d.key, d.value); }
+      catch (e) { err.textContent = (e && e.message) || "넣지 못했습니다."; b.disabled = false; return; }
+      closeModal("attInModal");
+      attYm = ymOf(plan.days[0].day); attPick = ""; attEdit = ""; attDraft = null;
+      renderNb();
+      toast("나이스 출결 " + put + "건을 넣었습니다");
+    } });
+  const box = h("div", { class: "rs-plan", id: "attInPlan" },
+    h("p", { class: "rs-from", text: classLabel(plan.cls) + " " + plan.from }),
+    h("p", { class: "set-state", text: plan.days.length
+      ? `파일에서 ${plan.n}줄을 읽었습니다. 넣을 것 ${put}건, 이미 같은 것 ${same}건, 못 읽은 줄 ${plan.skip.length}줄.`
+      : `넣을 출결을 찾지 못했습니다. 못 읽은 줄 ${plan.skip.length}줄.` }),
+    h("div", { class: "rs-list" },
+      ...plan.days.map(d => h("div", { class: "rs-row" + (d.put ? "" : " skip"), "data-d": d.day },
+        h("b", { text: mdw(d.day) }),
+        h("span", { text: d.put ? d.put + "명 넣습니다" + (d.same ? ", " + d.same + "명은 이미 같습니다" : "") : d.same + "명 모두 이미 같습니다" }),
+        h("span"))),
+      ...plan.skip.map(s => h("div", { class: "rs-row skip" },
+        h("b", { text: s.where }), h("span", { class: "rs-why", text: s.why }), h("span")))));
+  openModal({ id: "attInModal", title: "나이스 출결 넣기", form: box, err, action: apply, closeId: "attInClose" });
+}
 /* 한 달 출결표: 그달 평일마다 그 반 출결 문서를 받아(loadMonth) 학생 줄, 날짜 칸으로 놓는다.
    칸에는 종류 두 글자(여러 건이면 띄어 쓴다), 마우스를 올리면 사유와 교시. 칸을 누르면 그날로 가서 고친다. */
 function attMonthView() {
@@ -3117,6 +3242,12 @@ function attMonthView() {
   // 달 고르기, 통계, 범례, 복사를 한 줄에(선생님 지시 2026-11-16)
   const legend = attLegend();
   legend.classList.add("hd-note");
+  const neisIn = h("input", { type: "file", id: "attNeisFile", accept: ".xlsx,.xls,.csv", hidden: true, onchange: async () => {
+    const f = neisIn.files && neisIn.files[0];
+    if (!f) return;
+    try { openAttInModal(await makeAttInPlan(f, cls, list)); }
+    catch (e) { toast((e && e.message) || "파일을 읽지 못했습니다"); }
+  } });
   setTimeout(fitAttRows);   // 화면에 붙은 뒤에 잰다
   return [
     hd("h4", h("div", { class: "att-nav" },
@@ -3126,6 +3257,8 @@ function attMonthView() {
       attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attMonthCopy", text: "한 달 요약 복사", onclick: () => copyText(copy()) }),
       attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attNeisCopy", text: "나이스 올리기용 복사", onclick: () => copyText(neisList()) }),
       attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attForm", text: "결석계 만들기", onclick: () => absenceOpen(formRows(), cls, `${y}년 ${m}월`) }),
+      attBusy ? null : h("button", { class: "text-btn", type: "button", id: "attNeisIn", text: "나이스 파일 넣기", onclick: () => { neisIn.value = ""; neisIn.click(); } }),
+      attBusy ? null : neisIn,
       attBusy ? h("span", { class: "tip", text: "기록을 모으는 중입니다" }) : null,
       h("div", { class: "att-sum" }, ...ATT_KINDS.map((k, i) => h("span", { class: "k" + (totals[i] ? " " + ["absent", "late", "early", "outk"][i] : "") }, k + " ", h("b", { text: totals[i] + "건" })))),
       legend,
