@@ -595,7 +595,8 @@ function buildGroups(rows){
       from:it.date, to:it.date, days:1, gyosi:it.gyosi,
       form:it.form, auto:it.auto});
   }
-  groups.sort((a,b)=> dnum(a.from)-dnum(b.from) || (a.no-b.no));
+  // 표와 한글 파일 모두 번호순, 같은 학생은 날짜순
+  groups.sort((a,b)=> (Number(a.no)||0)-(Number(b.no)||0) || dnum(a.from)-dnum(b.from));
   return {groups, skipped};
 }
 
@@ -742,7 +743,7 @@ function render(){
 function base(){ return {gr:$('gr').value||'', cl:$('cl').value||'', tc:$('tc').value||''}; }
 function fname(kind){
   const b = base(), t = GROUPS.filter(g=>g.form===kind);
-  const d = t.length ? t[t.length-1].to : null;
+  const d = t.length ? t.reduce((m,g)=> dnum(g.to) > dnum(m) ? g.to : m, t[0].to) : null;   // 번호순이라 마지막 줄이 늦은 날이 아니다
   const ym = d ? ('_' + d.y + '-' + String(d.m).padStart(2,'0')) : '';
   return kind + '_' + b.gr + '학년' + b.cl + '반' + ym + '.hwpx';
 }
