@@ -56,4 +56,21 @@ const 떼낸것 = deskSrc.slice(deskSrc.indexOf("function attFormRows"), deskSrc
 for (const col of ["일자", "번호", "성명", "출결구분", "결시교시", "사유"])
   assert(떼낸것.includes('"' + col + '"'), "attFormRows 머리줄에 " + col + " 이 있어야 한다");
 
+
+/* 조퇴는 그날 끝까지, 지각은 조회부터(선생님 지시 2026-12-03). 수첩은 한 칸만 적어 두므로 내보낼 때 편다. */
+const 교시떼낸것 = deskSrc.slice(deskSrc.indexOf("const ATT_KINDS"), deskSrc.indexOf("const attKeyOf"));
+const { formPeriods } = new Function(교시떼낸것 + "; return { formPeriods };")();
+assert.strictEqual(formPeriods({ k: "조퇴", p: [5] }, 6), "5교시,6교시", "조퇴는 체크한 교시부터 그날 마지막 교시까지");
+assert.strictEqual(formPeriods({ k: "조퇴", p: [5] }, 5), "5교시", "마지막 교시에 조퇴하면 그 교시만");
+assert.strictEqual(formPeriods({ k: "조퇴", p: [8] }, 7), "종례", "종례 조퇴는 그대로(시간표보다 늦어도 거꾸로 되지 않는다)");
+assert.strictEqual(formPeriods({ k: "지각", p: [2] }, 7), "조회,1교시,2교시", "지각은 조회부터 체크한 교시까지");
+assert.strictEqual(formPeriods({ k: "결과", p: [3, 5] }, 7), "3교시,5교시", "결과는 빠진 교시 그대로");
+assert.strictEqual(formPeriods({ k: "결석", p: [] }, 7), "", "결석은 교시 칸이 빈다");
+
+/* 펴 둔 줄이 생성기를 지나면 서류에 범위로 찍힌다 */
+const er = [rows[0], { n: 2, c: { A: "2026-11-06", B: "7", C: "이규연", D: "출석인정조퇴", E: formPeriods({ k: "조퇴", p: [5] }, 6), F: "병원 진료" } }];
+const ev = toValues(buildGroups(er).groups[0], "담임확인서", base);
+assert.strictEqual(ev.기간1, "2026년 11월 6일 5교시부터");
+assert.strictEqual(ev.기간2, "2026년 11월 6일 6교시까지");
+
 console.log("결석계 넘기기 셈 통과");

@@ -3682,6 +3682,23 @@ function entryText(e) {
   const inner = [when, e.memo].filter(Boolean).join(", ");
   return `${reasonName(e.r)}${e.r ? "" : " "}${e.k}${inner ? `(${inner})` : ""}`;
 }
+/* 결석계로 넘길 결시교시(선생님 지시 2026-12-03 "조퇴면 5교시부터 그날 끝까지").
+   수첩은 지각이면 몇 교시까지, 조퇴면 몇 교시부터 한 칸만 적어 두므로 서류에 쓸 범위로 편다:
+   지각은 조회부터 그 교시까지, 조퇴는 그 교시부터 그날 마지막 교시까지. 결과는 빠진 교시 그대로, 결석은 빈 칸. */
+function formPeriods(e, last) {
+  const ps = e.p.slice().sort((a, b) => a - b);
+  if (!ps.length) return "";
+  const span = e.k === "지각" ? [0, ps[ps.length - 1]] : e.k === "조퇴" ? [ps[0], Math.max(ps[0], last)] : null;
+  const idx = span ? Array.from({ length: span[1] - span[0] + 1 }, (_, i) => span[0] + i) : ps;
+  return idx.map(i => PERIOD_NAMES[i]).filter(Boolean).join(",");
+}
+/* 그날 우리 반 마지막 교시(1~7). 주간 시간표는 이번 주 것이라 요일만 맞춘다.
+   shortcut: 시간표가 비었으면(비담임이거나 아직 못 받음) 7교시로 본다, 날짜별 시간표가 쌓이면 그걸 쓸 것 */
+function lastPeriodOf(iso) {
+  const row = state.ttCls[dayIdx(parseDate(iso))] || [];
+  for (let i = 6; i >= 0; i--) if (String(row[i] || "").trim()) return i + 1;
+  return 7;
+}
 const attKeyOf = (day, cls) => `y${yearOpen}_att_${day}_${cls}`;
 function attValueOf(day, cls) {
   if (docs.att && docs.att.ready && attDay === day && attCls === cls) return docs.att.value;
@@ -3740,7 +3757,7 @@ function attFormRows(ym, cls) {
     es.sort((a, b) => a.day.localeCompare(b.day) || ATT_KINDS.indexOf(a.e.k) - ATT_KINDS.indexOf(b.e.k));
     for (const { day, e } of es) out.push({ n: out.length + 1, c: {
       A: day, B: String(st.n), C: st.name || "", D: reasonName(e.r) + e.k,
-      E: e.p.slice().sort((a, b) => a - b).map(i => PERIOD_NAMES[i]).filter(Boolean).join(","),
+      E: formPeriods(e, lastPeriodOf(day)),
       F: e.memo || "" } });
   }
   return out;

@@ -1086,7 +1086,8 @@ function checkDailyWeek() {
     const one = posted.rows.slice(1).find(r => r.c.D === "질병조퇴");
     assert(one, "적은 질병조퇴가 넘어간다: " + JSON.stringify(posted.rows.slice(1).map(r => r.c.D)));
     assert(one.c.A.length === 10 && one.c.A[4] === "-" && one.c.B && one.c.C, "일자, 번호, 성명이 채워진다: " + JSON.stringify(one.c));
-    assert.strictEqual(one.c.E, "6교시", "결시교시는 교시 이름이다: " + one.c.E);
+    // 조퇴는 체크한 교시부터 그날 마지막 교시까지 펴서 보낸다(2026-12-03). 시험에는 우리 반 시간표가 없어 7교시로 본다
+    assert.strictEqual(one.c.E, "6교시,7교시", "결시교시는 교시 이름이다: " + one.c.E);
     assert.strictEqual(one.c.F, "병원 진료", "메모가 사유로 간다: " + one.c.F);
     // 달 고르기: 고를 달 열두 개를 같이 보내고, 생성기가 달을 바꿔 달라면 그 달을 받아 다시 보낸다
     const months = posted.months;
