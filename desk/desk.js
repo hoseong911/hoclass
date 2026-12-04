@@ -2710,7 +2710,7 @@ function rosterBlock(kind, classes) {
     ...plan.rows.map(r => h("div", { class: "rs-row" + (r.why ? " skip" : ""), "data-cls": r.cls },
       h("b", { text: classLabel(r.cls) }),
       h("span", { text: r.list.length + "명" }),
-      h("span", { class: "rs-why", text: r.why || (rosterOf(r.cls).length ? "바꿈" : "새로 넣음") })))) : null;
+      h("span", { class: "rs-why", text: r.why || (rosterOf(r.cls).length ? "바꿉니다" : "새로 넣습니다") })))) : null;
   return {
     head: [
       ...(mine.length ? btns : []),
@@ -3539,19 +3539,20 @@ function planImportSec() {
     renderSet();
   };
   const plan = planPlan;
-  const okN = plan ? plan.rows.filter(r => !r.off && r.text.trim()).length : 0;
+  const okN = plan ? plan.rows.filter(r => !r.off && r.d && r.text.trim()).length : 0;
   /* 공문에서 뽑은 이름은 기계가 지은 것이라 믿을 수 없다. 넣기 전에 이름을 고치고 체크로 뺄 수 있게 한다
      (선생님 지시 2026-12-05). 이미 있는 것은 체크를 미리 꺼 두지만, 이름을 고치면 다시 넣을 수 있다. */
   const preview = plan ? h("div", { class: "rs-plan", id: "planPlan" },
     h("p", { class: "rs-from", text: `${plan.from}에서 ${plan.rows.length}건을 찾았습니다. 적용하면 ${okN}건을 계획에 넣습니다.` }),
     ...plan.rows.slice(0, 60).map(r => h("div", { class: "rs-row" + (r.off ? " skip" : "") },
-      h("label", { class: "rs-pick" },
-        h("input", { type: "checkbox", checked: !r.off, "aria-label": `${r.text} 넣기`,
+      h("div", { class: "rs-pick" },
+        h("input", { type: "checkbox", checked: !r.off, "aria-label": "이 일정 넣기",
           onchange: (e) => { r.off = !e.target.checked; renderSet(); } }),
-        h("b", { text: `${+r.d.slice(5, 7)}월 ${+r.d.slice(8)}일` })),
+        h("input", { type: "date", value: r.d, "aria-label": "일정 날짜",
+          oninput: (e) => { r.d = e.target.value; } })),
       h("input", { type: "text", value: r.text, maxlength: "100", "aria-label": "일정 이름",
         oninput: (e) => { r.text = e.target.value; } }),
-      h("span", { class: "rs-why", text: r.off ? (r.dup ? "이미 있음" : "뺌") : "넣음" }))),
+      h("span", { class: "rs-why", text: r.dup ? "이미 있습니다" : "" }))),
     plan.rows.length > 60 ? h("p", { class: "set-state", text: `외 ${plan.rows.length - 60}건` }) : null) : null;
   return setSec(["계획 올리기", tplBtn,
     h("button", { class: "btn small secondary", type: "button", id: "planUp", text: "파일 올리기", onclick: () => { fileIn.value = ""; fileIn.click(); } }), fileIn,
@@ -3560,7 +3561,7 @@ function planImportSec() {
       let n = 0;
       for (const r of plan.rows) {
         const text = r.text.trim();
-        if (r.off || !text) continue;
+        if (r.off || !text || !r.d) continue;
         plansOf().push({ id: uid(), d: r.d, text: text.slice(0, 100), done: false, at: now });
         n++;
       }
