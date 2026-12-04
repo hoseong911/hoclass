@@ -713,6 +713,11 @@ body.set-on .pagebar, body.set-on .tools { display: none; }
 .rs-row .rs-why { color: var(--accent); font-weight: 600; }
 .rs-row.skip { background: var(--surface-2); }
 .rs-row.skip .rs-why { color: var(--muted); font-weight: 500; }
+/* 계획 올리기 미리보기: 체크로 빼고 이름을 그 자리에서 고친다(선생님 지시 2026-12-05) */
+.rs-plan .rs-row { grid-template-columns: 132px minmax(0, 1fr) auto; }
+.rs-row .rs-pick { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.rs-row input[type="text"] { width: 100%; padding: 6px 8px; font-size: var(--fs-sm); }
+.rs-row.skip input[type="text"] { color: var(--muted); }
 .rs-plan { padding-bottom: 12px; background: var(--surface); }
 .rs-plan .rs-from { margin: 0; padding: 12px 14px; font-size: var(--fs-sm); font-weight: 600; background: var(--surface-2); border-bottom: 1px solid var(--line); }
 .rs-plan > .set-state, .rs-plan > .set-row { padding: 10px 14px 0; }
