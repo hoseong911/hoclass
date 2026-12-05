@@ -3539,32 +3539,12 @@ function planImportSec() {
     renderSet();
   };
   const plan = planPlan;
-  const okN = plan ? plan.rows.filter(r => !r.off && r.d && r.text.trim()).length : 0;
-  /* 공문에서 뽑은 이름은 기계가 지은 것이라 믿을 수 없다. 넣기 전에 이름을 고치고 체크로 뺄 수 있게 한다
-     (선생님 지시 2026-12-05). 이미 있는 것은 체크를 미리 꺼 두지만, 이름을 고치면 다시 넣을 수 있다. */
-  const preview = plan ? h("div", { class: "rs-plan", id: "planPlan" },
-    h("p", { class: "rs-from", text: `${plan.from}에서 ${plan.rows.length}건을 찾았습니다. 적용하면 ${okN}건을 계획에 넣습니다.` }),
-    ...plan.rows.slice(0, 60).map(r => h("div", { class: "rs-row" + (r.off ? " skip" : "") },
-      h("div", { class: "rs-pick" },
-        h("input", { type: "checkbox", checked: !r.off, "aria-label": "이 일정 넣기",
-          onchange: (e) => { r.off = !e.target.checked; renderSet(); } }),
-        h("input", { type: "date", value: r.d, "aria-label": "일정 날짜",
-          oninput: (e) => { r.d = e.target.value; } })),
-      h("input", { type: "text", value: r.text, maxlength: "100", "aria-label": "일정 이름",
-        oninput: (e) => { r.text = e.target.value; } }),
-      h("span", { class: "rs-why", text: r.dup ? "중복" : "" }))),
-    plan.rows.length > 60 ? h("p", { class: "set-state", text: `외 ${plan.rows.length - 60}건` }) : null) : null;
+  const okN = planPickCount(plan);
+  const preview = plan ? planPickView(plan, renderSet, "planPlan") : null;
   return setSec(["계획 올리기", tplBtn,
     h("button", { class: "btn small secondary", type: "button", id: "planUp", text: "파일 올리기", onclick: () => { fileIn.value = ""; fileIn.click(); } }), fileIn,
     plan ? h("button", { class: "btn small", type: "button", id: "planApply", text: "적용", "aria-label": "계획 적용", disabled: !okN, onclick: () => {
-      const now = Date.now();
-      let n = 0;
-      for (const r of plan.rows) {
-        const text = r.text.trim();
-        if (r.off || !text || !r.d) continue;
-        plansOf().push({ id: uid(), d: r.d, text: text.slice(0, 100), done: false, at: now });
-        n++;
-      }
+      const n = planPickApply(plan);
       saveEnc(W); planPlan = null; planImpErr = "";
       renderSet(); renderNb(); planSyncSoon();
       toast(`계획 ${n}건을 넣었습니다`);
@@ -3574,6 +3554,70 @@ function planImportSec() {
       h("button", { class: "btn small secondary", type: "button", id: "planFind", text: "날짜 찾기", onclick: () => find(false) }),
       h("button", { class: "btn small secondary", type: "button", id: "planGongmun", text: "공문에서 찾기", onclick: () => find(true) })], [ta]),
     preview], err);
+}
+
+/* 「계획 올리기」와 공문 창이 같이 쓰는 미리보기와 넣는 셈. 줄마다 체크(빼기), 날짜 칸, 이름 칸이다.
+   기계가 뽑은 이름과 날짜는 믿을 수 없으니 넣기 전에 고치고 뺀다(선생님 지시 2026-12-05). */
+const planPickCount = (plan) => plan ? plan.rows.filter(r => !r.off && r.d && r.text.trim()).length : 0;
+function planPickView(plan, redraw, id) {
+  const okN = planPickCount(plan);
+  return h("div", { class: "rs-plan", id },
+    h("p", { class: "rs-from", text: `${plan.from}에서 ${plan.rows.length}건을 찾았습니다. 적용하면 ${okN}건을 계획에 넣습니다.` }),
+    ...plan.rows.slice(0, 60).map(r => h("div", { class: "rs-row" + (r.off ? " skip" : "") },
+      h("div", { class: "rs-pick" },
+        h("input", { type: "checkbox", checked: !r.off, "aria-label": "이 일정 넣기",
+          onchange: (e) => { r.off = !e.target.checked; redraw(); } }),
+        h("input", { type: "date", value: r.d, "aria-label": "일정 날짜",
+          oninput: (e) => { r.d = e.target.value; } })),
+      h("input", { type: "text", value: r.text, maxlength: "100", "aria-label": "일정 이름",
+        oninput: (e) => { r.text = e.target.value; } }),
+      h("span", { class: "rs-why", text: r.dup ? "중복" : "" }))),
+    plan.rows.length > 60 ? h("p", { class: "set-state", text: `외 ${plan.rows.length - 60}건` }) : null);
+}
+// 넣기만 한다. 저장과 다시 그리기는 부른 쪽에서(설정 화면과 창이 서로 다르다)
+function planPickApply(plan) {
+  const now = Date.now();
+  let n = 0;
+  for (const r of plan.rows) {
+    const text = r.text.trim();
+    if (r.off || !text || !r.d) continue;
+    plansOf().push({ id: uid(), d: r.d, text: text.slice(0, 100), done: false, at: now });
+    n++;
+  }
+  return n;
+}
+
+/* 공문 붙여넣기 창(선생님 지시 2026-12-05). 설정까지 들어가지 않고 주간 계획 위젯과 업무 장에서 바로 연다.
+   뽑는 셈(parseGongmun)과 넣는 셈은 「계획 올리기」와 같은 것을 쓴다. 적어 둔 글은 창을 닫아도 남는다. */
+let gmText = "", gmPlan = null, gmErr = "";
+function openGongmun() {
+  const W = docs.works;
+  if (!encOpen()) { toast("교무수첩을 열면 넣을 수 있습니다"); return; }
+  const err = h("p", { class: "form-err", role: "alert", text: gmErr });
+  const ta = h("textarea", { id: "gmText", "aria-label": "공문 붙여넣기", value: gmText,
+    oninput: (e) => { gmText = e.target.value; } });
+  const form = h("form", { id: "gmForm", class: "form-grid", onsubmit: (e) => e.preventDefault() },
+    gmPlan ? planPickView(gmPlan, openGongmun) : ta,
+    gmPlan ? null : h("p", { class: "tip", text: "에듀파인 등에서 공문 본문을 복사해 붙여 넣고 찾기를 누르세요. 날짜가 적힌 줄을 모아 보여 줍니다." }));
+  const find = h("button", { class: "btn small", type: "button", id: "gmFind", text: "찾기", "aria-label": "공문에서 일정 찾기", onclick: () => {
+    const plan = makePlanPlan(gmText.split(/\r?\n/), "붙여 넣은 공문", parseGongmun);
+    if (!plan.rows.length) {
+      gmErr = "공문에서 일정을 찾지 못했습니다. 「가. 시험 일자: 2026. 11. 16.(금)」처럼 날짜가 적힌 줄이 있어야 합니다.";
+      err.textContent = gmErr;
+      return;
+    }
+    gmPlan = plan; gmErr = "";
+    openGongmun();
+  } });
+  const apply = h("button", { class: "btn small", type: "button", id: "gmApply", text: "적용", "aria-label": "계획에 넣기", disabled: planPickCount(gmPlan) ? null : "", onclick: () => {
+    const n = planPickApply(gmPlan);
+    saveEnc(W); gmPlan = null; gmText = ""; gmErr = "";
+    closeModal("gmModal"); renderNb(); renderSet(); planSyncSoon();
+    toast(`계획 ${n}건을 넣었습니다`);
+  } });
+  const again = h("button", { class: "btn small secondary", type: "button", id: "gmAgain", text: "다시 붙여넣기", onclick: () => { gmPlan = null; openGongmun(); } });
+  openModal({ id: "gmModal", title: "공문에서 일정 넣기", form, err,
+    action: gmPlan ? [apply, again] : find, closeId: "gmClose" });
 }
 
 /* 설정 업무 탭: 학사 일정을 글로 붙여 넣어 D-day 에 넣는다(전에는 D-day 위젯의 「일정 붙여넣기」) */
@@ -4844,7 +4888,8 @@ function monthView() {
         monthYm = d.slice(0, 7);
         if (w === 0 || w === 6) openPlanEdit(d, "mo");
         else { weekMon = rowMonday(d); openPlanEdit(d, "wk"); }
-      }, { id: "woAdd" })]),
+      }, { id: "woAdd" }),
+      encOpen() ? iconBtn("공문에서 일정 넣기", "clipboard-list", openGongmun, { id: "woGm" }) : null]),
     h("div", { class: "mo-grid", id: "moGrid" }, ...WD7.map((w, i) => h("div", { class: "mo-wd" + (i === 0 ? " sun" : i === 6 ? " sat" : ""), text: w })), ...cells),
   ];
 }
@@ -4862,6 +4907,8 @@ function renderWeekPlan() {
   const md = (iso) => `${+iso.slice(5, 7)}.${+iso.slice(8)}`;
   $("wplanRange").textContent = `${md(days[0])} ~ ${md(days[6])}`;
   $("wplanThis").hidden = sun === thisSun;
+  const wpGm = $("wplanGm");
+  if (wpGm) wpGm.hidden = !encOpen();                 // 계획은 암호 문서다. 수첩이 잠겨 있으면 넣을 곳이 없다
   $("wplanAside").textContent = open ? "" : "교무수첩을 열면 계획이 보입니다";
   box.replaceChildren(...days.map((d, i) => {
     const items = [
@@ -5091,6 +5138,9 @@ const wpGo = (n) => { const s = n ? addDaysIso(wpSun || thisSunday(), n * 7) : "
 $("wplanPrev").addEventListener("click", () => wpGo(-1));
 $("wplanNext").addEventListener("click", () => wpGo(1));
 $("wplanThis").addEventListener("click", () => wpGo(0));
+/* 공문 단추는 index.html 에 두지 않고 코드에서 끼운다. 갈라 두면 캐시에 남은 옛 index.html 과
+   새 desk.js 가 만나 단추를 못 찾고 화면이 통째로 죽는다. */
+$("wplanThis").after(iconBtn("공문에서 일정 넣기", "clipboard-list", openGongmun, { id: "wplanGm" }));
 $("clearDone").addEventListener("click", () => undoable(todoDelBack, () => {
   const gone = state.todos.filter(t => t.done);
   state.todos = state.todos.filter(t => !t.done); todoSave(); keepAsPlan(gone);

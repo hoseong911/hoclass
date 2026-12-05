@@ -1835,7 +1835,7 @@ function checkDailyWeek() {
   await until(() => !A.$("planPlan"), "적용");
   A.fill("planText", "12.3 학년 협의회");
   A.$("planFind").click();
-  await until(() => A.$("planPlan") && A.$("planPlan").textContent.includes("이미 있음") && A.$("planApply").disabled, "같은 날 같은 계획은 건너뛴다");
+  await until(() => A.$("planPlan") && A.$("planPlan").textContent.includes("중복") && A.$("planApply").disabled, "같은 날 같은 계획은 건너뛴다");
   A.$("planCancel").click();
 
   /* 가져올 캘린더 고르기: 기본 캘린더만 켜져 있다가, 고른 캘린더 일정만 주간 칸에 보인다 */

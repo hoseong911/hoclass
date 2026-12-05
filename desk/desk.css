@@ -718,6 +718,9 @@ body.set-on .pagebar, body.set-on .tools { display: none; }
 .rs-row .rs-pick { display: flex; align-items: center; gap: 8px; }
 .rs-row input[type="text"], .rs-row input[type="date"] { width: 100%; min-width: 0; padding: 6px 8px; font-size: var(--fs-sm); }
 .rs-row.skip input[type="text"], .rs-row.skip input[type="date"] { color: var(--muted); }
+#gmText { min-height: 180px; }
+/* 폰에서는 날짜와 이름을 한 줄에 다 넣으면 이름 칸이 손가락보다 좁아진다. 위아래로 쌓는다 */
+@media (max-width: 480px) { .rs-plan .rs-row { grid-template-columns: 1fr; gap: 6px; } }
 .rs-plan { padding-bottom: 12px; background: var(--surface); }
 .rs-plan .rs-from { margin: 0; padding: 12px 14px; font-size: var(--fs-sm); font-weight: 600; background: var(--surface-2); border-bottom: 1px solid var(--line); }
 .rs-plan > .set-state, .rs-plan > .set-row { padding: 10px 14px 0; }
