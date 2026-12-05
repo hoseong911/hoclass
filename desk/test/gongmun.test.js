@@ -56,3 +56,21 @@ assert.deepStrictEqual(parseGongmun("12.24 겨울방학식", 2026),
 assert.deepStrictEqual(parseGongmun("가. 대상: 3학년 1반\n나. 금액: 100,000원", 2026), [], "날짜가 아닌 숫자는 줍지 않는다");
 
 console.log("공문 일정 뽑기 시험 통과");
+/* 미리보기에서 체크를 풀거나 날짜, 이름이 빈 줄은 넣지 않는다. 설정 화면과 공문 창이 같이 쓰는 셈이다. */
+const 넣는것 = src.slice(src.indexOf("const planPickCount"), src.indexOf("/* 공문 붙여넣기 창"));
+const 넣은계획 = [];
+const { planPickCount, planPickApply } = new Function("plansOf", "uid",
+  넣는것 + "; return { planPickCount, planPickApply };")(() => 넣은계획, () => "새id");
+const plan = { from: "붙여 넣은 공문", rows: [
+  { d: "2026-11-16", text: "시험", dup: false, off: false },
+  { d: "2026-11-28", text: "감독관 회의", dup: false, off: true },      // 체크를 풀었다
+  { d: "", text: "날짜를 지운 줄", dup: false, off: false },
+  { d: "2026-12-01", text: "   ", dup: false, off: false },             // 이름을 비웠다
+] };
+assert.strictEqual(planPickCount(plan), 1, "넣을 줄은 한 건");
+assert.strictEqual(planPickApply(plan), 1, "넣은 것도 한 건");
+assert.deepStrictEqual(넣은계획.map(p => [p.d, p.text, p.done]), [["2026-11-16", "시험", false]],
+  "체크한 줄만, 고친 날짜와 이름 그대로 들어간다");
+
+console.log("계획 넣기 시험 통과");
+
