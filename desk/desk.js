@@ -561,10 +561,10 @@ function whyOffline(e) {
   return "저장소 연결이 끊겼습니다" + (c ? " (" + c + ")" : "");
 }
 function refreshSync() {
-  if (!cloud) { setSync("warn", syncNote || (retryTimer ? "다시 연결하는 중" : "이 브라우저에만 저장됨")); return; }
+  if (!cloud) { setSync("warn", syncNote || (retryTimer ? "다시 연결하는 중" : "이 브라우저에만 저장")); return; }
   if (syncNote) { setSync("warn", syncNote); return; }
   if (allDocs().some(d => d.dirty || d.writing || d.pendingBody)) setSync("", "저장 중");
-  else setSync("ok", "모든 기기에 저장됨");
+  else setSync("ok", "모든 기기에 저장");
 }
 /* 끊기면 스스로 다시 붙는다. 전에는 한 번 끊기면 새로고침 전까지 영영 끊긴 채였고,
    그동안 "우리 반" 은 눌러도 안 되는 비밀번호 만들기 칸을 계속 보여 주었다. */
@@ -951,7 +951,7 @@ function renderGcal() {
         h("li", { class: "line" + (st.done ? " done" : "") },
           h("div", { class: "top" },
             h("span", { class: "ttl", text: (i + 1) + ". " + st.text }),
-            h("span", { class: "tag " + (st.done ? "cls" : "open"), text: st.done ? "켜 둠" : "남음" }))))));
+            h("span", { class: "tag " + (st.done ? "cls" : "open"), text: st.done ? "완료" : "대기" }))))));
       if (gcalStep === 2) {
         kids.push(h("p", { class: "row" },
           h("a", { class: "btn small", href: GCal.CONSOLE_URL, target: "_blank", rel: "noopener", text: "파베 로그인 설정 열기" })));
@@ -1344,11 +1344,11 @@ $("gateForm").addEventListener("submit", async (e) => {
   const btn = $("gateBtn"), auto = $("gateAuto").checked;
   btn.disabled = true; $("gateErr").textContent = "";
   lsSet("autoLogin", auto);
-  step("로그인 보냄");
+  step("로그인 요청");
   try {
     if (FB.setPersistence) await FB.setPersistence(FB.auth, auto ? FB.browserLocalPersistence : FB.browserSessionPersistence);
     await FB.signInWithEmailAndPassword(FB.auth, $("gateEmail").value.trim(), $("gatePass").value);
-    step("로그인 받아들여짐");
+    step("로그인 승인");
   } catch (err) {
     $("gateErr").textContent = authMsg(err);
     step("로그인 거절 " + ((err && err.code) || ""));
@@ -1594,7 +1594,7 @@ function connect() {
   if (autoOn()) { $("gate").hidden = true; setTimeout(() => { if (!answered && !signedIn) showGate(); }, 4000); }
   FB.onAuthStateChanged(FB.auth, (user) => {
     answered = true;
-    step(user ? "로그인되어 있음" : "로그인 안 되어 있음");
+    step(user ? "로그인 확인" : "미로그인");
     if (user) openApp(user);
     else if (signedIn) { signedIn = null; showGate("로그인이 풀렸습니다. 다시 들어와 주세요."); }
     else showGate();
@@ -1709,10 +1709,10 @@ function renderNow(now) {
     case "noclass": mainKids = ["오늘은 수업이 없습니다"]; subText = ""; break;
     case "invalid": mainKids = ["종 시간을 확인해 주세요"]; subText = "주간 시간표 편집에서 교시별 시작과 끝 시간을 넣어 주세요."; break;
     case "before": mainKids = ["수업 전"]; subText = `첫 수업까지 ${fmtLeft(s.until)}`; nextKids = nextLine(s.next, s.until); break;
-    case "class": mainKids = [`${label(s.i)} `, h("span", { class: "cls", text: row[s.i] })]; subText = `${B[s.i].e} 종료, ${fmtLeft(s.left)} 남음`; prog = s.prog; nextKids = nextLine(s.next, s.until); break;
-    case "free": mainKids = [`${label(s.i)} 공강`]; subText = `${B[s.i].e}까지, ${fmtLeft(s.left)} 남음`; prog = s.prog; nextKids = nextLine(s.next, s.until); break;
+    case "class": mainKids = [`${label(s.i)} `, h("span", { class: "cls", text: row[s.i] })]; subText = `${B[s.i].e} 종료까지 ${fmtLeft(s.left)}`; prog = s.prog; nextKids = nextLine(s.next, s.until); break;
+    case "free": mainKids = [`${label(s.i)} 공강`]; subText = `${B[s.i].e}까지 ${fmtLeft(s.left)}`; prog = s.prog; nextKids = nextLine(s.next, s.until); break;
     case "break": mainKids = ["쉬는 시간"]; subText = `${fmtLeft(s.left)} 뒤 ${label(s.i + 1)} 종`; prog = s.prog; nextKids = nextLine(s.next, s.until); break;
-    case "lunch": mainKids = ["점심시간"]; subText = `${B[s.i + 1].s}에 ${label(s.i + 1)} 시작, ${fmtLeft(s.left)} 남음`; prog = s.prog; nextKids = nextLine(s.next, s.until); break;
+    case "lunch": mainKids = ["점심시간"]; subText = `${B[s.i + 1].s} ${label(s.i + 1)} 시작까지 ${fmtLeft(s.left)}`; prog = s.prog; nextKids = nextLine(s.next, s.until); break;
     case "after": mainKids = ["오늘 수업 끝"]; subText = ""; break;
   }
   main.replaceChildren(...mainKids);
@@ -1999,7 +1999,7 @@ function linksSection() {
             value: linkDraft.name, oninput: (e) => { linkDraft.name = e.target.value; } })),
           setField("주소", h("input", { type: "text", id: "linkUrl", autocomplete: "off",
             value: linkDraft.url, oninput: (e) => { linkDraft.url = e.target.value; e.target.setCustomValidity(""); } }))),
-        h("div", { class: "seg" }, seg("icon", "이모지"), seg("favicon", "파비콘"), seg("none", "설정 안 함")),
+        h("div", { class: "seg" }, seg("icon", "이모지"), seg("favicon", "파비콘"), seg("none", "미설정")),
         linkDraft.mode === "icon" ? h("div", { class: "emoji-pick" }, ...ICON_PICK.map(name => h("button", {
           type: "button", "aria-pressed": String(linkDraft.ic === name), "data-ic": name,
           title: name, "aria-label": name, html: svgIc(name, 22),
@@ -2666,7 +2666,7 @@ function rosterBlock(kind, classes) {
     const n = rosterOf(c).length;
     return h("div", { class: "rs-row", "data-cls": c },
       h("b", { text: classLabel(c) }),
-      h("span", { text: hcHas(c) ? `호클래스 강의실 ${n}명` : n ? n + "명" : "비어 있음" }),
+      h("span", { text: hcHas(c) ? `호클래스 강의실 ${n}명` : n ? n + "명" : "명단 없음" }),
       hcHas(c) ? h("span") : h("button", { class: "btn small secondary", type: "button", text: "편집",
         "aria-label": classLabel(c) + " 명단 편집", onclick: () => openRosterEdit(c) }));
   }));
@@ -2710,7 +2710,7 @@ function rosterBlock(kind, classes) {
     ...plan.rows.map(r => h("div", { class: "rs-row" + (r.why ? " skip" : ""), "data-cls": r.cls },
       h("b", { text: classLabel(r.cls) }),
       h("span", { text: r.list.length + "명" }),
-      h("span", { class: "rs-why", text: r.why || (rosterOf(r.cls).length ? "바꿉니다" : "새로 넣습니다") })))) : null;
+      h("span", { class: "rs-why", text: r.why || (rosterOf(r.cls).length ? "교체" : "신규") })))) : null;
   return {
     head: [
       ...(mine.length ? btns : []),
@@ -3552,7 +3552,7 @@ function planImportSec() {
           oninput: (e) => { r.d = e.target.value; } })),
       h("input", { type: "text", value: r.text, maxlength: "100", "aria-label": "일정 이름",
         oninput: (e) => { r.text = e.target.value; } }),
-      h("span", { class: "rs-why", text: r.dup ? "이미 있습니다" : "" }))),
+      h("span", { class: "rs-why", text: r.dup ? "중복" : "" }))),
     plan.rows.length > 60 ? h("p", { class: "set-state", text: `외 ${plan.rows.length - 60}건` }) : null) : null;
   return setSec(["계획 올리기", tplBtn,
     h("button", { class: "btn small secondary", type: "button", id: "planUp", text: "파일 올리기", onclick: () => { fileIn.value = ""; fileIn.click(); } }), fileIn,
@@ -4297,7 +4297,7 @@ function progressAll() {
   }
   // 범례는 머리줄의 안내 자리에
   const bar = progBar();
-  bar.insertBefore(h("div", { class: "pa-legend hd-note" }, ...[["done", "기록함"], ["today", "오늘"], ["plan", "계획"], ["miss", "지났는데 기록 없음"]]
+  bar.insertBefore(h("div", { class: "pa-legend hd-note" }, ...[["done", "기록"], ["today", "오늘"], ["plan", "계획"], ["miss", "미기록"]]
     .map(([k, t]) => h("span", { class: "pa-lg" }, h("i", { class: "pa-sw " + k }), t))), bar.querySelector(".hd-acts"));
   return [
     bar,
@@ -4368,7 +4368,7 @@ function lessonEditor(s, n) {
       s.clId = e.target.value; const x = hcL.find(y => y.clId === s.clId);
       if (x && !s.unit && x.title) s.unit = x.title;
       saveEnc(D); renderNb(); } },
-    h("option", { value: "", text: "잇지 않음" }),
+    h("option", { value: "", text: "미연결" }),
     ...hcL.map(x => h("option", { value: x.clId, text: `${x.order}차시 ${x.title || "제목 없음"}${x.date ? " (" + x.date + ")" : ""}` }))) : null;
   if (clIn) clIn.value = s.clId || (hx ? hx.clId : "");
   const ta = (id, k) => h("textarea", { id, value: s[k] || "", oninput: put(k) });
@@ -4494,7 +4494,7 @@ function hcPanel(cls, lessons) {
       h("button", { class: "text-btn", type: "button", text: "결석 보내기", onclick: () => planSend(cls, x) }),
       x.date ? null : h("button", { class: "text-btn", type: "button", text: "오늘 날짜 넣기", onclick: () => putDate(x) }),
       h("span", { class: "hd-note when", text: x.date || "날짜 없음" }),
-      x.isOpen ? h("span", { class: "hd-note tag cls", text: "열림" }) : h("span", { class: "hd-note tag", text: "닫힘" })], "ttl", "top")));
+      x.isOpen ? h("span", { class: "hd-note tag cls", text: "공개" }) : h("span", { class: "hd-note tag", text: "비공개" })], "ttl", "top")));
   return panel(["호클래스 차시", h("p", { class: "tip", text: "결석을 보내면 호클래스에서 그 차시 성적 영역이 미달성으로 고정됩니다. 지각과 조퇴는 성적과 상관없으니 보내지 않습니다." })],
     h("ul", { class: "lines" }, ...rows));
 }
@@ -4600,7 +4600,7 @@ function workPage() {
   });
   const over = items.filter(x => !x.done && x.due && dnum(x.due) < 0).length;
   return [
-    hd("h4", "업무", [over ? h("span", { class: "hd-note", text: "기한 지남 " + over }) : null]),
+    hd("h4", "업무", [over ? h("span", { class: "hd-note", text: "기한 초과 " + over + "건" }) : null]),
     h("ul", { class: "lines" }, ...lines),
   ];
 }
@@ -4771,7 +4771,7 @@ function dayPanel(d, label, opts = {}) {
     isEditing(d, "wk") ? planInput(d, "wk", label) : null,
     ev.length ? h("ul", { class: "wk-evs" }, ...ev) : null,
     h("ul", { class: "wk-plan" }, ...mine.map(p => {
-      const chk = h("button", { class: "check", type: "button", "aria-pressed": String(!!p.done), "aria-label": p.done ? "다 했음 풀기" : "다 했음", onclick: () => planToggle(p) });
+      const chk = h("button", { class: "check", type: "button", "aria-pressed": String(!!p.done), "aria-label": p.done ? "완료 해제" : "완료", onclick: () => planToggle(p) });
       chk.innerHTML = CHECK;
       const key = "plan:" + p.id + ":wk";
       return h("li", { class: "todo" + (p.done ? " done" : "") + (fixing(key) ? " fixing" : "") }, chk,
@@ -5116,7 +5116,7 @@ function renderDdays() {
         h("div", { class: "dt", text: `${dt.getFullYear()}.${pad(dt.getMonth() + 1)}.${pad(dt.getDate())} (${WD[dt.getDay()]})` })),
       x.src ? null : h("button", { class: "del", type: "button", "aria-label": `${x.title} 삭제`, text: "×", onclick: () => { state.ddays = state.ddays.filter(y => y.id !== x.id); save(); renderDdays(); } }));
   }));
-  if (state.calAt) list.append(h("li", { class: "cal-src", text: `나이스 학사 일정 ${state.calSchool ? state.calSchool + " " : ""}${state.calAt.slice(0, 10)} 받음` }));
+  if (state.calAt) list.append(h("li", { class: "cal-src", text: `나이스 학사 일정 (${state.calSchool ? state.calSchool + " " : ""}${state.calAt.slice(0, 10)})` }));
 }
 /* D-day 추가는 창으로(위젯 아래에 넣는 칸을 두지 않는다). index.html 에 박힌 단추도 아이콘으로 */
 iconize($("ddayAdd"), "D-day 추가");
@@ -5143,7 +5143,7 @@ memoEl.addEventListener("input", () => {
   state.memo = memoEl.value;
   $("memoStatus").textContent = "입력 중…";
   clearTimeout(memoTimer);
-  memoTimer = setTimeout(() => { save(); $("memoStatus").textContent = "저장됨"; }, 600);
+  memoTimer = setTimeout(() => { save(); $("memoStatus").textContent = "저장 완료"; }, 600);
 });
 function renderMemo() { if (document.activeElement !== memoEl) memoEl.value = state.memo; }
 
@@ -5164,5 +5164,5 @@ renderAll(); renderClass(); tick();
 setInterval(tick, 1000);
 setSync("", "연결 중");
 window.__deskReady = true;   // index.html 의 안내가 이걸 본다
-step("화면 다 불러옴");
+step("화면 불러오기 완료");
 connect();
