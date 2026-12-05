@@ -1,12 +1,14 @@
-/* 공문 본문에서 일정을 뽑는 parseGongmun 을 desk.js 에서 떼어 와 못박는다. (cd desk && node test/gongmun.test.js)
-   본보기는 선생님이 2026-12-05 에 에듀파인에서 복사해 준 임용시험 감독관 추천 공문이다. */
+/* 공문 본문에서 일정을 뽑는 parseGongmun 과, 미리보기에서 넣는 planPickApply 를 desk.js 에서 떼어 와
+   못박는다. (cd desk && node test/gongmun.test.js)
+   본보기 둘은 선생님이 2026-12-05 에 에듀파인에서 복사해 준 공문 그대로다. */
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const src = fs.readFileSync(path.join(__dirname, "..", "desk.js"), "utf8");
-const 떼낸것 = src.slice(src.indexOf("/* 공문(에듀파인"), src.indexOf("function allDdays"));
+const 뽑는것 = src.slice(src.indexOf("/* 공문(에듀파인"), src.indexOf("function allDdays"));
 const pre = 'const pad = (n) => String(n).padStart(2, "0");\n';
-const { parseGongmun } = new Function(pre + 떼낸것 + "; return { parseGongmun };")();
+const { parseGongmun } = new Function(pre + 뽑는것 + "; return { parseGongmun };")();
 
-const 공문 = [
+/* ---------- 첫째 본보기: 임용시험 감독관 추천 (라벨과 표, 주제는 너무 길어 쓰지 않는다) ---------- */
+const 공문1 = [
   "1. 관련: 인천광역시교육청 중등교육과-37139(2026. 11. 2.)",
   "2. 2027학년도 인천광역시교육청 중등학교[특수(중등)‧보건‧사서‧전문상담‧영양 포함]임용후보자 선정경쟁시험(1차) 시행에 따른 감독관 추천을 다음과 같이 요청하오니, 유의사항을 숙지하시어 기한 내에 추천하여 주시기 바랍니다.",
   "  가. 시험 일자: 2026. 11. 16.(금)",
@@ -39,15 +41,14 @@ const 공문 = [
   "        2. 2027학년도 중등교사 임용시험(1차) 감독관 추천(양식) 1부.  끝.",
 ].join("\n");
 
-const got = parseGongmun(공문, 2026);
-assert.deepStrictEqual(got, [
-  { date: "2026-11-16", title: "시험" },
-  { date: "2026-11-28", title: "감독관 회의 (07:10, 시험장별 감독관 회의실)" },
-  { date: "2026-11-16", title: "제출 기한" },
-], "선생님 공문에서 일정 세 건, 발신일(11.2)과 붙임 줄은 빠진다\n실제: " + JSON.stringify(got, null, 1));
+const got1 = parseGongmun(공문1, 2026);
+assert.deepStrictEqual(got1, [
+  { date: "2026-11-16", title: "시험", end: "" },
+  { date: "2026-11-28", title: "감독관 회의 (07:10, 시험장별 감독관 회의실)", end: "" },
+  { date: "2026-11-16", title: "제출 기한", end: "" },
+], "일정 세 건, 보낸 날(11.2)과 붙임 줄은 빠진다\n실제: " + JSON.stringify(got1, null, 1));
 
-/* 둘째 본보기: 북부 보람상 표창 공문(선생님이 2026-12-05 에 준 것).
-   라벨이 「… 방법:」 으로 끝나고, 수령 기간은 표에 혼자 떨어져 있고, 주제는 본문에만 있다. */
+/* ---------- 둘째 본보기: 북부 보람상 표창 (라벨이 「… 방법:」 으로 끝나고, 주제는 본문에만 있다) ---------- */
 const 공문2 = [
   "1. 관련: 인천광역시북부교육지원청 중등교육과-21305(2026. 11. 16.)",
   "2. 2026년 북부 보람상 표창 대상자 명단을 붙임과 같이 안내하오니, 각 학교에서는 표창장을 수령하여 해당 교원에게 전수하여 주시기 바랍니다.",
@@ -68,41 +69,59 @@ const 공문2 = [
 
 const got2 = parseGongmun(공문2, 2026);
 assert.deepStrictEqual(got2, [
-  { date: "2026-12-31", title: "표창일" },
-  { date: "2026-12-14", title: "북부 보람상 표창 수령 (12.14.~12.18. 17:00)" },
-], "주제(북부 보람상 표창)를 본문에서 뽑아 앞에 붙이고, 기간은 괄호에 적는다\n실제: " + JSON.stringify(got2, null, 1));
+  { date: "2026-12-31", title: "표창일", end: "" },
+  { date: "2026-12-14", title: "북부 보람상 표창 수령 (17:00)", end: "2026-12-18" },
+], "주제(북부 보람상 표창)를 본문에서 뽑아 붙이고, 기간은 끝 날짜로 들고 온다\n실제: " + JSON.stringify(got2, null, 1));
 
-// 주제가 긴 문장이면(임용시험 공문) 쓰지 않는다. 라벨만으로 읽히는 공문은 전과 같다
-assert.strictEqual(parseGongmun("2. 2026년 북부 보람상 표창 대상자 명단을 안내합니다.\n가. 수령 기간: 12. 14. ~ 12. 18.", 2026)[0].title,
-  "북부 보람상 표창 수령 (12.14.~12.18.)", "라벨에 주제 낱말이 없으면 주제를 붙인다");
-assert.strictEqual(parseGongmun("2. 2026년 북부 보람상 표창 대상자 명단을 안내합니다.\n가. 표창 일자: 12. 31.", 2026)[0].title,
+/* ---------- 주제를 붙이는 때와 붙이지 않는 때 ---------- */
+const 주제 = "2. 2026년 북부 보람상 표창 대상자 명단을 안내합니다.\n";
+assert.strictEqual(parseGongmun(주제 + "가. 수령 기간: 12. 14. ~ 12. 18.", 2026)[0].title,
+  "북부 보람상 표창 수령", "라벨에 주제 낱말이 없으면 주제를 붙인다");
+assert.strictEqual(parseGongmun(주제 + "가. 표창 일자: 12. 31.", 2026)[0].title,
   "표창", "라벨에 주제 낱말이 이미 있으면 붙이지 않는다");
 
-// 기간, 연도 없는 날짜, 한 줄짜리 보통 일정도 받는다
+/* ---------- 기간, 연도 없는 날짜, 한 줄짜리 보통 일정 ---------- */
 assert.deepStrictEqual(parseGongmun("가. 운영 기간: 2027. 1. 5.(화) ~ 1. 8.(금)", 2026),
-  [{ date: "2027-01-05", title: "운영 (1.5.~1.8.)" }], "기간은 괄호에 적고 이름의 「기간」은 뗀다");
+  [{ date: "2027-01-05", title: "운영", end: "2027-01-08" }], "기간은 끝 날짜로 들고 오고 이름의 「기간」은 뗀다");
+assert.deepStrictEqual(parseGongmun("가. 신청 기간: 12. 28. ~ 1. 9.", 2026),
+  [{ date: "2026-12-28", title: "신청", end: "2027-01-09" }], "12월 ~ 1월은 끝 날짜가 다음 해다");
 assert.deepStrictEqual(parseGongmun("○ 제출 기한: 12. 24.(목) 17:00", 2026),
-  [{ date: "2026-12-24", title: "제출 기한 (17:00)" }], "연도가 없으면 3월 시작 학년도로 본다");
+  [{ date: "2026-12-24", title: "제출 기한 (17:00)", end: "" }], "연도가 없으면 3월 시작 학년도로 본다");
 assert.deepStrictEqual(parseGongmun("12.24 겨울방학식", 2026),
-  [{ date: "2026-12-24", title: "겨울방학식" }], "라벨이 없으면 날짜 뒤 글을 이름으로 쓴다");
+  [{ date: "2026-12-24", title: "겨울방학식", end: "" }], "라벨이 없으면 날짜 뒤 글을 이름으로 쓴다");
 assert.deepStrictEqual(parseGongmun("가. 대상: 3학년 1반\n나. 금액: 100,000원", 2026), [], "날짜가 아닌 숫자는 줍지 않는다");
 
 console.log("공문 일정 뽑기 시험 통과");
-/* 미리보기에서 체크를 풀거나 날짜, 이름이 빈 줄은 넣지 않는다. 설정 화면과 공문 창이 같이 쓰는 셈이다. */
-const 넣는것 = src.slice(src.indexOf("const planPickCount"), src.indexOf("/* 공문 붙여넣기 창"));
+
+/* ---------- 미리보기에서 넣는 셈: 체크, 날짜, 기간 ---------- */
+const 넣는것 = src.slice(src.indexOf("/* 「계획 올리기」와 공문 창이"), src.indexOf("/* 공문 붙여넣기 창"));
+const parseDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const isoOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const pad2 = (n) => String(n).padStart(2, "0");
+const addDaysIso = (iso, n) => { const d = parseDate(iso); d.setDate(d.getDate() + n); return isoOf(d); };
 const 넣은계획 = [];
-const { planPickCount, planPickApply } = new Function("plansOf", "uid",
-  넣는것 + "; return { planPickCount, planPickApply };")(() => 넣은계획, () => "새id");
+const { planDaysOf, planPickCount, planPickApply } = new Function("plansOf", "uid", "addDaysIso", "parseDate",
+  넣는것 + "; return { planDaysOf, planPickCount, planPickApply };")(() => 넣은계획, () => "새id", addDaysIso, parseDate);
+
+assert.deepStrictEqual(planDaysOf("2026-12-14", "2026-12-18"),
+  ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"], "기간은 그 사이 날마다 하루씩");
+assert.deepStrictEqual(planDaysOf("2026-12-18", "2026-12-22"),
+  ["2026-12-18", "2026-12-21", "2026-12-22"], "주말(19 토, 20 일)은 뺀다");
+assert.deepStrictEqual(planDaysOf("2026-12-14", ""), ["2026-12-14"], "기간이 아니면 그 하루만");
+assert.deepStrictEqual(planDaysOf("2026-12-14", "2026-12-10"), ["2026-12-14"], "끝 날짜가 앞서면 그 하루만");
+assert.strictEqual(planDaysOf("2026-12-19", "2026-12-20").length, 1, "주말만 걸친 기간은 시작 날을 넣는다");
+
 const plan = { from: "붙여 넣은 공문", rows: [
-  { d: "2026-11-16", text: "시험", dup: false, off: false },
-  { d: "2026-11-28", text: "감독관 회의", dup: false, off: true },      // 체크를 풀었다
-  { d: "", text: "날짜를 지운 줄", dup: false, off: false },
-  { d: "2026-12-01", text: "   ", dup: false, off: false },             // 이름을 비웠다
+  { d: "2026-12-14", d2: "2026-12-18", text: "북부 보람상 표창 수령", dup: false, off: false },
+  { d: "2026-12-31", d2: "", text: "표창일", dup: false, off: true },        // 체크를 풀었다
+  { d: "", d2: "", text: "날짜를 지운 줄", dup: false, off: false },
+  { d: "2026-12-01", d2: "", text: "   ", dup: false, off: false },           // 이름을 비웠다
 ] };
-assert.strictEqual(planPickCount(plan), 1, "넣을 줄은 한 건");
-assert.strictEqual(planPickApply(plan), 1, "넣은 것도 한 건");
-assert.deepStrictEqual(넣은계획.map(p => [p.d, p.text, p.done]), [["2026-11-16", "시험", false]],
-  "체크한 줄만, 고친 날짜와 이름 그대로 들어간다");
+assert.strictEqual(planPickCount(plan), 5, "기간 다섯 날만 넣는다");
+assert.strictEqual(planPickApply(plan), 5, "넣은 것도 다섯 건");
+assert.deepStrictEqual(넣은계획.map(p => p.d),
+  ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"], "기간은 날마다 한 줄씩 들어간다");
+assert.deepStrictEqual([...new Set(넣은계획.map(p => p.text))], ["북부 보람상 표창 수령"], "이름은 날마다 같다");
+assert.strictEqual(넣은계획.every(p => p.done === false), true, "넣은 계획은 아직 안 한 것이다");
 
 console.log("계획 넣기 시험 통과");
-

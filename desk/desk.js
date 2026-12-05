@@ -3477,9 +3477,14 @@ function parseGongmun(text, baseYear) {
     const y = m[1] ? Number(m[1]) : (mo >= 3 ? baseYear : baseYear + 1);
     const left = line.slice(0, m.index);
     let rest = line.slice(m.index + m[0].length).replace(GM_WD, "");
-    let span = "";
-    const m2 = /^\s*[~\-–—]\s*(?:\d{4}\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})(?!\d)\s*일?\.?/.exec(rest);
-    if (m2) { span = `${mo}.${da}.~${Number(m2[1])}.${Number(m2[2])}.`; rest = rest.slice(m2[0].length).replace(GM_WD, ""); }
+    let end = "";                                                // 기간이면 끝 날짜. 넣을 때 그 사이 평일마다 한 줄씩 들어간다
+    const m2 = /^\s*[~\-–—]\s*(?:(\d{4})\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})(?!\d)\s*일?\.?/.exec(rest);
+    if (m2) {
+      const emo = Number(m2[2]), eda = Number(m2[3]);
+      const ey = m2[1] ? Number(m2[1]) : (emo < mo ? y + 1 : y);  // 12월 ~ 1월처럼 해를 넘기면 다음 해다
+      end = `${ey}-${pad(emo)}-${pad(eda)}`;
+      rest = rest.slice(m2[0].length).replace(GM_WD, "");
+    }
     const tm = /(\d{1,2}):(\d{2})/.exec(rest);
     const time = tm ? `${pad(Number(tm[1]))}:${tm[2]}` : "";
     if (tm) rest = rest.replace(tm[0], "");
@@ -3491,17 +3496,16 @@ function parseGongmun(text, baseYear) {
     const labeled = /[::]\s*$/.test(left) || GM_LABEL.test(left);
     let base = (labeled ? gmName(left) : "") || gmName(rest) || gmName(left) || head;
     if (!base) continue;
-    if (span) base = base.replace(/\s*(기간|기한)$/, "").trim() || base;   // 기간은 괄호에 적는다
+    if (end) base = base.replace(/\s*(기간|기한)$/, "").trim() || base;   // 기간은 날짜 칸 둘이 들고 있다
     // 라벨만으로는 무슨 일인지 모르는 공문이 있다(「수령」). 주제의 낱말이 이름에 없으면 앞에 붙인다
     if (topic && !topic.split(/\s+/).some(w => base.includes(w))) base = topic + " " + base;
-    const when = [span, time].filter(Boolean).join(" ");
-    const paren = [when, place].filter(Boolean).join(", ");
+    const paren = [time, place].filter(Boolean).join(", ");
     const title = (paren ? `${base} (${paren})` : base).slice(0, 80);
     const date = `${y}-${pad(mo)}-${pad(da)}`;
     const key = date + " " + title;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ date, title });
+    out.push({ date, title, end });
   }
   return out;
 }
@@ -3521,7 +3525,8 @@ let planPlan = null, planImpErr = "";
 function makePlanPlan(lines, from, parse = parseSchedule) {
   const have = new Set(livePlans(plansOf()).map(p => p.d + " " + p.text));
   const rows = parse(lines.join("\n"), state.year.current)
-    .map(x => ({ d: x.date, text: x.title, dup: have.has(x.date + " " + x.title), off: have.has(x.date + " " + x.title) }));
+    .map(x => ({ d: x.date, text: x.title, d2: x.end || "",
+      dup: have.has(x.date + " " + x.title), off: have.has(x.date + " " + x.title) }));
   return { from, rows };
 }
 function planImportSec() {
@@ -3583,19 +3588,34 @@ function planImportSec() {
     preview], err);
 }
 
-/* 「계획 올리기」와 공문 창이 같이 쓰는 미리보기와 넣는 셈. 줄마다 체크(빼기), 날짜 칸, 이름 칸이다.
-   기계가 뽑은 이름과 날짜는 믿을 수 없으니 넣기 전에 고치고 뺀다(선생님 지시 2026-12-05). */
-const planPickCount = (plan) => plan ? plan.rows.filter(r => !r.off && r.d && r.text.trim()).length : 0;
+/* 「계획 올리기」와 공문 창이 같이 쓰는 미리보기와 넣는 셈. 줄마다 체크(빼기), 날짜 칸, 이름 칸이고
+   기간이면 끝 날짜 칸이 하나 더 붙는다. 기계가 뽑은 이름과 날짜는 믿을 수 없으니 넣기 전에 고치고
+   뺀다(선생님 지시 2026-12-05). */
+// 계획 한 줄은 하루짜리다. 기간은 그 사이 평일마다 한 줄씩 넣는다(주말에 할 일은 아니다). 한 달까지만
+function planDaysOf(d1, d2) {
+  if (!d2 || d2 <= d1) return [d1];
+  const out = [];
+  for (let d = d1; d <= d2 && out.length < 31; d = addDaysIso(d, 1)) {
+    const w = parseDate(d).getDay();
+    if (w !== 0 && w !== 6) out.push(d);
+  }
+  return out.length ? out : [d1];
+}
+const planPickCount = (plan) => !plan ? 0 : plan.rows.reduce((n, r) =>
+  n + (!r.off && r.d && r.text.trim() ? planDaysOf(r.d, r.d2).length : 0), 0);
 function planPickView(plan, redraw, id) {
   const okN = planPickCount(plan);
+  const dateIn = (r, k, label) => h("input", { type: "date", value: r[k], "aria-label": label,
+    onchange: (e) => { r[k] = e.target.value; redraw(); } });     // 날짜가 바뀌면 넣을 건수도 바뀐다
   return h("div", { class: "rs-plan", id },
     h("p", { class: "rs-from", text: `${plan.from}에서 ${plan.rows.length}건을 찾았습니다. 적용하면 ${okN}건을 계획에 넣습니다.` }),
     ...plan.rows.slice(0, 60).map(r => h("div", { class: "rs-row" + (r.off ? " skip" : "") },
       h("div", { class: "rs-pick" },
         h("input", { type: "checkbox", checked: !r.off, "aria-label": "이 일정 넣기",
           onchange: (e) => { r.off = !e.target.checked; redraw(); } }),
-        h("input", { type: "date", value: r.d, "aria-label": "일정 날짜",
-          oninput: (e) => { r.d = e.target.value; } })),
+        dateIn(r, "d", "일정 날짜"),
+        r.d2 ? h("span", { class: "rs-to", text: "~" }) : null,
+        r.d2 ? dateIn(r, "d2", "기간 끝 날짜") : null),
       h("input", { type: "text", value: r.text, maxlength: "100", "aria-label": "일정 이름",
         oninput: (e) => { r.text = e.target.value; } }),
       h("span", { class: "rs-why", text: r.dup ? "중복" : "" }))),
@@ -3608,8 +3628,10 @@ function planPickApply(plan) {
   for (const r of plan.rows) {
     const text = r.text.trim();
     if (r.off || !text || !r.d) continue;
-    plansOf().push({ id: uid(), d: r.d, text: text.slice(0, 100), done: false, at: now });
-    n++;
+    for (const d of planDaysOf(r.d, r.d2)) {
+      plansOf().push({ id: uid(), d, text: text.slice(0, 100), done: false, at: now });
+      n++;
+    }
   }
   return n;
 }
@@ -3624,8 +3646,8 @@ function openGongmun() {
   const ta = h("textarea", { id: "gmText", "aria-label": "공문 붙여넣기", value: gmText,
     oninput: (e) => { gmText = e.target.value; } });
   const form = h("form", { id: "gmForm", class: "form-grid", onsubmit: (e) => e.preventDefault() },
-    gmPlan ? planPickView(gmPlan, openGongmun) : ta,
-    gmPlan ? null : h("p", { class: "tip", text: "에듀파인 등에서 공문 본문을 복사해 붙여 넣고 찾기를 누르세요. 날짜가 적힌 줄을 모아 보여 줍니다." }));
+    gmPlan ? null : h("p", { class: "tip", text: "에듀파인 등에서 공문 본문을 복사해 붙여 넣고 찾기를 누르세요. 날짜가 적힌 줄을 모아 보여 줍니다." }),
+    gmPlan ? planPickView(gmPlan, openGongmun) : ta);
   const find = h("button", { class: "btn small", type: "button", id: "gmFind", text: "찾기", "aria-label": "공문에서 일정 찾기", onclick: () => {
     const plan = makePlanPlan(gmText.split(/\r?\n/), "붙여 넣은 공문", parseGongmun);
     if (!plan.rows.length) {
