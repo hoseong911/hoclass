@@ -139,7 +139,9 @@ function device() {
     .replace(/^import \* as GCal from "\.\/gcal\.js";$/m, "const GCal = window.__GCAL__;")
     .replace(/^import \* as Neis from "\.\/neis\.js";$/m, "const Neis = window.__NEIS__;")
     .replace(/^import \{ icon as svgIc, resolveIcon \} from "\.\.\/shared\/icons\.js";$/m,
-             "const svgIc = icon;");
+             "const svgIc = icon;")
+    .replace(/^import \{ hwpxText \} from "\.\.\/shared\/hwpx-text\.js";$/m,
+             "const hwpxText = () => { throw new Error(\"한글 파일은 시험에서 안 엽니다\"); };");
   w.eval(sideCode + "\n" + deskCode);
   return { w, d, $: (id) => d.getElementById(id) };
 }
