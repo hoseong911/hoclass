@@ -13,6 +13,12 @@ const ev = (gid, d, text, updated, extra = {}) => ({ gid, d, t: "", dur: 0, text
   assert.strictEqual(timed.t, "15:30"); assert.strictEqual(timed.dur, 30);
   const b1 = M.toEvent({ d: "2026-11-30", text: "보고", done: true });
   assert.deepStrictEqual(b1, { summary: "✓ 보고", start: { date: "2026-11-30" }, end: { date: "2026-12-01" } });
+  // 여러 날 걸친 종일 일정: 구글은 끝날을 하루 뒤로 적는다(12.14~12.18 이면 end 는 12.19)
+  const span = M.toEvent({ d: "2026-12-14", d2: "2026-12-18", text: "보람상 표창 수령", done: false });
+  assert.deepStrictEqual(span, { summary: "보람상 표창 수령", start: { date: "2026-12-14" }, end: { date: "2026-12-19" } });
+  const back = M.fromEvent({ id: "c", summary: "보람상 표창 수령", start: { date: "2026-12-14" }, end: { date: "2026-12-19" }, updated: "2026-12-05T00:00:00Z" });
+  assert.strictEqual(back.d, "2026-12-14"); assert.strictEqual(back.d2, "2026-12-18");
+  assert.strictEqual("d2" in all, false, "하루짜리에는 끝 날짜가 붙지 않는다");
   const b2 = M.toEvent({ d: "2026-11-20", t: "23:30", dur: 60, text: "늦게", done: false });
   assert.strictEqual(b2.start.dateTime, "2026-11-20T23:30:00+09:00"); assert.strictEqual(b2.end.dateTime, "2026-11-21T00:30:00+09:00");
 }

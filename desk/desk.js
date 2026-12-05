@@ -3591,22 +3591,11 @@ function planImportSec() {
 /* 「계획 올리기」와 공문 창이 같이 쓰는 미리보기와 넣는 셈. 줄마다 체크(빼기), 날짜 칸, 이름 칸이고
    기간이면 끝 날짜 칸이 하나 더 붙는다. 기계가 뽑은 이름과 날짜는 믿을 수 없으니 넣기 전에 고치고
    뺀다(선생님 지시 2026-12-05). */
-// 계획 한 줄은 하루짜리다. 기간은 그 사이 평일마다 한 줄씩 넣는다(주말에 할 일은 아니다). 한 달까지만
-function planDaysOf(d1, d2) {
-  if (!d2 || d2 <= d1) return [d1];
-  const out = [];
-  for (let d = d1; d <= d2 && out.length < 31; d = addDaysIso(d, 1)) {
-    const w = parseDate(d).getDay();
-    if (w !== 0 && w !== 6) out.push(d);
-  }
-  return out.length ? out : [d1];
-}
-const planPickCount = (plan) => !plan ? 0 : plan.rows.reduce((n, r) =>
-  n + (!r.off && r.d && r.text.trim() ? planDaysOf(r.d, r.d2).length : 0), 0);
+const planPickCount = (plan) => !plan ? 0 : plan.rows.filter(r => !r.off && r.d && r.text.trim()).length;
 function planPickView(plan, redraw, id) {
   const okN = planPickCount(plan);
   const dateIn = (r, k, label) => h("input", { type: "date", value: r[k], "aria-label": label,
-    onchange: (e) => { r[k] = e.target.value; redraw(); } });     // 날짜가 바뀌면 넣을 건수도 바뀐다
+    onchange: (e) => { r[k] = e.target.value; redraw(); } });
   return h("div", { class: "rs-plan", id },
     h("p", { class: "rs-from", text: `${plan.from}에서 ${plan.rows.length}건을 찾았습니다. 적용하면 ${okN}건을 계획에 넣습니다.` }),
     ...plan.rows.slice(0, 60).map(r => h("div", { class: "rs-row" + (r.off ? " skip" : "") },
@@ -3621,17 +3610,18 @@ function planPickView(plan, redraw, id) {
       h("span", { class: "rs-why", text: r.dup ? "중복" : "" }))),
     plan.rows.length > 60 ? h("p", { class: "set-state", text: `외 ${plan.rows.length - 60}건` }) : null);
 }
-// 넣기만 한다. 저장과 다시 그리기는 부른 쪽에서(설정 화면과 창이 서로 다르다)
+/* 넣기만 한다. 저장과 다시 그리기는 부른 쪽에서(설정 화면과 창이 서로 다르다).
+   기간은 줄 하나를 여러 날에 쪼개 넣지 않는다. 끝 날짜(d2)를 단 계획 한 건이고, 걸친 날마다 보인다. */
 function planPickApply(plan) {
   const now = Date.now();
   let n = 0;
   for (const r of plan.rows) {
     const text = r.text.trim();
     if (r.off || !text || !r.d) continue;
-    for (const d of planDaysOf(r.d, r.d2)) {
-      plansOf().push({ id: uid(), d, text: text.slice(0, 100), done: false, at: now });
-      n++;
-    }
+    const p = { id: uid(), d: r.d, text: text.slice(0, 100), done: false, at: now };
+    if (r.d2 && r.d2 > r.d) p.d2 = r.d2;
+    plansOf().push(p);
+    n++;
   }
   return n;
 }
@@ -4732,7 +4722,16 @@ const planDrop = (p) => planEdit(() => {
 const encOpen = () => !!(docs.works && docs.works.ready && keyStateNow() === "open");
 const openPlans = () => (encOpen() ? livePlans(plansOf()) : []);
 const asPlan = (t) => ({ id: t.id, d: t.d, text: t.text, done: !!t.done, todo: t });
-const dayPlans = (d) => [...openPlans().filter(p => p.d === d), ...state.todos.filter(t => t.d === d).map(asPlan)];
+/* 그날 보일 계획. 여러 날 걸친 계획(d2)은 걸친 날마다 보인다. */
+const dayPlans = (d) => [...openPlans().filter(p => p.d === d || (p.d2 && p.d <= d && d <= p.d2)),
+  ...state.todos.filter(t => t.d === d).map(asPlan)];
+/* 여러 날 걸친 계획이 한 줄로 쭉 이어 보이게, 그날이 띠의 어디인지와 글을 적을 날인지 알려 준다.
+   글은 시작 날과 줄이 바뀌는 날(주 첫날)에만 적는다. 구글 캘린더가 하는 것과 같다. */
+function planSpan(p, d, weekStart = 0) {
+  if (!p.d2 || p.d2 <= p.d) return { cls: "", head: true };
+  const cls = d === p.d ? " sp sp-s" : d === p.d2 ? " sp sp-e" : " sp sp-m";
+  return { cls, head: d === p.d || parseDate(d).getDay() === weekStart };
+}
 const planToggle = (p) => p.todo ? todoToggle(p.todo) : planEdit(() => { p.done = !p.done; p.at = Date.now(); });
 const planDel = (p) => p.todo ? todoDel(p.todo, false) : undoable(docBack(docs.works), () => planDrop(p), "계획을 지웠습니다");
 /* 다 한 줄에만 뜨는 × 단추(선생님 지시 2026-11-25 "체크 두 번 누르면 사라지니까 체크 해제가 안 되네").
@@ -4864,6 +4863,8 @@ function dayPanel(d, label, opts = {}) {
     isEditing(d, "wk") ? planInput(d, "wk", label) : null,
     ev.length ? h("ul", { class: "wk-evs" }, ...ev) : null,
     h("ul", { class: "wk-plan" }, ...mine.map(p => {
+      const s = planSpan(p, d, 1);
+      if (!s.head) return h("li", { class: "mo-ev plan" + (p.done ? " done" : "") + s.cls, title: p.text });
       const chk = h("button", { class: "check", type: "button", "aria-pressed": String(!!p.done), "aria-label": p.done ? "완료 해제" : "완료", onclick: () => planToggle(p) });
       chk.innerHTML = CHECK;
       const key = "plan:" + p.id + ":wk";
@@ -4912,7 +4913,7 @@ function monthView() {
       ...state.ddays.filter(x => x.date === d).map(x => ({ c: "dday", t: x.title })),
       ...gcalOn(d).map(x => ({ c: "gcal", t: x.title })),
       ...docs.works.value.items.filter(x => x.due === d).map(x => ({ c: "due", t: x.title })),
-      ...dayPlans(d).map(p => ({ c: "plan" + (p.done ? " done" : ""), t: p.text })),
+      ...dayPlans(d).map(p => { const s = planSpan(p, d); return { c: "plan" + (p.done ? " done" : "") + s.cls, t: s.head ? p.text : "" }; }),
     ];
     cells.push(h("div", { class: "mo-cell" + (d === today ? " today" : "") + (d === pick ? " pick" : "") + (wd === 0 ? " sun" : wd === 6 ? " sat" : "") + (offName(d) ? " offday" : ""),
       role: "button", tabindex: "0", "data-day": d, "aria-pressed": String(d === pick), "aria-label": `${m}월 ${day}일 ${marks.length}건, 누르면 적습니다`,
@@ -4965,10 +4966,11 @@ function renderWeekPlan() {
       ...state.ddays.filter(x => x.date === d).map(x => ({ c: "dday", t: x.title })),
       ...gcalOn(d).map(x => ({ c: "gcal", t: (x.allDay ? "" : x.time + " ") + x.title })),
       ...(open ? W.value.items.filter(x => x.due === d).map(x => ({ c: "due" + (x.done ? " done" : ""), t: x.title })) : []),
-      ...dayPlans(d).map(p => ({ c: "plan" + (p.done ? " done" : ""), t: (p.t ? p.t + " " : "") + p.text, p })),
+      ...dayPlans(d).map(p => { const s = planSpan(p, d); return { c: "plan" + (p.done ? " done" : "") + s.cls, t: (p.t ? p.t + " " : "") + p.text, p, head: s.head }; }),
     ];
     const li = (x) => {
       if (!x.p) return h("li", { class: "mo-ev " + x.c, text: x.t, title: x.t });
+      if (!x.head) return h("li", { class: "mo-ev " + x.c, title: x.t });   // 걸친 가운데, 끝 날은 띠만 둔다
       const key = "plan:" + x.p.id + ":wg";
       if (fixing(key)) return h("li", { class: "wp-fix" }, h("form", { class: "wk-add", onsubmit: (e) => e.preventDefault() }, planFixInput(x.p, key, WD7[i] + "요일")));
       return h("li", { class: "mo-ev " + x.c }, fixText("wp-tx", x.t, x.t, key, x.p.text, planFixOpen));

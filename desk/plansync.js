@@ -1,7 +1,7 @@
 // 교무수첩 계획 <-> 구글 「교무수첩」 캘린더 주고받기(선생님 지시 2026-11-14: 양쪽 다 오가야 한다).
 // 화면도 네트워크도 모르는 셈만 둔다. 시험은 test/plansync.test.js.
 //
-// 계획 한 건: { id, d: "YYYY-MM-DD", text, done, t?: "HH:MM", dur?: 분,
+// 계획 한 건: { id, d: "YYYY-MM-DD", d2?: 여러 날 걸치면 끝 날짜, text, done, t?: "HH:MM", dur?: 분,
 //              gid?: 구글 일정 id, gat?: 마지막으로 맞춘 때 구글 쪽 updated(ms),
 //              at?: 여기서 고친 때(ms), sat?: 마지막으로 맞춘 때의 at, del?: 지운 표시(구글에서도 지운 뒤 걷는다) }
 // 다 했음은 구글 쪽 제목 앞 "✓ " 로 주고받는다. 구글에서 ✓ 를 붙여도 여기서 다 했음이 된다.
@@ -21,11 +21,13 @@ export function fromEvent(ev) {
   const allDay = !!s.date;
   const d = allDay ? s.date : String(s.dateTime || "").slice(0, 10);
   const t = allDay ? "" : String(s.dateTime || "").slice(11, 16);
+  // 종일 일정의 끝날은 다음 날로 적힌다(구글 규칙). 이틀 넘게 걸치면 기간으로 본다
+  const d2 = allDay && e.date && e.date > addDaysUtc(d, 1) ? addDaysUtc(e.date, -1) : "";
   const dur = !allDay && s.dateTime && e.dateTime ? Math.max(0, Math.round((Date.parse(e.dateTime) - Date.parse(s.dateTime)) / 60000)) : 0;
   let text = String(ev.summary || "").trim();
   const done = /^✓/.test(text);
   if (done) text = text.replace(/^✓\s*/, "");
-  return { gid: String(ev.id), d, t, dur, text: (text || "(제목 없음)").slice(0, 100), done, updated: Date.parse(ev.updated) || 0 };
+  return { gid: String(ev.id), d, ...(d2 ? { d2 } : {}), t, dur, text: (text || "(제목 없음)").slice(0, 100), done, updated: Date.parse(ev.updated) || 0 };
 }
 
 /* 계획 → 구글 일정 본문. 시각이 없으면 종일 일정 */
@@ -36,7 +38,8 @@ export function toEvent(p) {
     return { summary, start: { dateTime: kstIso(start), timeZone: "Asia/Seoul" },
       end: { dateTime: kstIso(start + (p.dur || 60) * 60000), timeZone: "Asia/Seoul" } };
   }
-  return { summary, start: { date: p.d }, end: { date: addDaysUtc(p.d, 1) } };
+  // 여러 날 걸친 계획은 구글에도 한 건으로 간다(끝 날짜 다음 날까지가 구글 규칙이다)
+  return { summary, start: { date: p.d }, end: { date: addDaysUtc(p.d2 && p.d2 > p.d ? p.d2 : p.d, 1) } };
 }
 
 /* 양쪽을 맞춘다. events 는 [from, to] 사이 구글 일정(fromEvent 모양)이다.
@@ -65,6 +68,7 @@ export function mergePlans(plans, events, { now, from, to }) {
     const remote = ev.updated > (p.gat || 0);
     if (remote && (!local || ev.updated >= (p.at || 0))) {
       Object.assign(p, { d: ev.d, t: ev.t, dur: ev.dur, text: ev.text, done: ev.done, gat: ev.updated, at: now, sat: now });
+      if (ev.d2) p.d2 = ev.d2; else delete p.d2;
       out.push(p); continue;
     }
     out.push(p);
@@ -72,7 +76,7 @@ export function mergePlans(plans, events, { now, from, to }) {
   }
   for (const ev of events) {
     if (used.has(ev.gid)) continue;
-    out.push({ id: "g_" + ev.gid, d: ev.d, t: ev.t, dur: ev.dur, text: ev.text, done: ev.done,
+    out.push({ id: "g_" + ev.gid, d: ev.d, ...(ev.d2 ? { d2: ev.d2 } : {}), t: ev.t, dur: ev.dur, text: ev.text, done: ev.done,
       gid: ev.gid, gat: ev.updated, at: now, sat: now });
   }
   return { plans: out, ops };

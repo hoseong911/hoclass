@@ -95,21 +95,9 @@ console.log("공문 일정 뽑기 시험 통과");
 
 /* ---------- 미리보기에서 넣는 셈: 체크, 날짜, 기간 ---------- */
 const 넣는것 = src.slice(src.indexOf("/* 「계획 올리기」와 공문 창이"), src.indexOf("/* 공문 붙여넣기 창"));
-const parseDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
-const isoOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-const pad2 = (n) => String(n).padStart(2, "0");
-const addDaysIso = (iso, n) => { const d = parseDate(iso); d.setDate(d.getDate() + n); return isoOf(d); };
 const 넣은계획 = [];
-const { planDaysOf, planPickCount, planPickApply } = new Function("plansOf", "uid", "addDaysIso", "parseDate",
-  넣는것 + "; return { planDaysOf, planPickCount, planPickApply };")(() => 넣은계획, () => "새id", addDaysIso, parseDate);
-
-assert.deepStrictEqual(planDaysOf("2026-12-14", "2026-12-18"),
-  ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"], "기간은 그 사이 날마다 하루씩");
-assert.deepStrictEqual(planDaysOf("2026-12-18", "2026-12-22"),
-  ["2026-12-18", "2026-12-21", "2026-12-22"], "주말(19 토, 20 일)은 뺀다");
-assert.deepStrictEqual(planDaysOf("2026-12-14", ""), ["2026-12-14"], "기간이 아니면 그 하루만");
-assert.deepStrictEqual(planDaysOf("2026-12-14", "2026-12-10"), ["2026-12-14"], "끝 날짜가 앞서면 그 하루만");
-assert.strictEqual(planDaysOf("2026-12-19", "2026-12-20").length, 1, "주말만 걸친 기간은 시작 날을 넣는다");
+const { planPickCount, planPickApply } = new Function("plansOf", "uid",
+  넣는것 + "; return { planPickCount, planPickApply };")(() => 넣은계획, () => "새id");
 
 const plan = { from: "붙여 넣은 공문", rows: [
   { d: "2026-12-14", d2: "2026-12-18", text: "북부 보람상 표창 수령", dup: false, off: false },
@@ -117,11 +105,26 @@ const plan = { from: "붙여 넣은 공문", rows: [
   { d: "", d2: "", text: "날짜를 지운 줄", dup: false, off: false },
   { d: "2026-12-01", d2: "", text: "   ", dup: false, off: false },           // 이름을 비웠다
 ] };
-assert.strictEqual(planPickCount(plan), 5, "기간 다섯 날만 넣는다");
-assert.strictEqual(planPickApply(plan), 5, "넣은 것도 다섯 건");
-assert.deepStrictEqual(넣은계획.map(p => p.d),
-  ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"], "기간은 날마다 한 줄씩 들어간다");
-assert.deepStrictEqual([...new Set(넣은계획.map(p => p.text))], ["북부 보람상 표창 수령"], "이름은 날마다 같다");
-assert.strictEqual(넣은계획.every(p => p.done === false), true, "넣은 계획은 아직 안 한 것이다");
+assert.strictEqual(planPickCount(plan), 1, "기간이어도 계획은 한 건이다");
+assert.strictEqual(planPickApply(plan), 1, "넣은 것도 한 건");
+assert.deepStrictEqual(넣은계획.map(p => [p.d, p.d2, p.text, p.done]),
+  [["2026-12-14", "2026-12-18", "북부 보람상 표창 수령", false]],
+  "기간은 끝 날짜를 단 한 건으로 들어간다(날마다 쪼개지 않는다)");
 
-console.log("계획 넣기 시험 통과");
+// 끝 날짜가 시작과 같거나 앞서면 달지 않는다(하루짜리 계획이다)
+넣은계획.length = 0;
+planPickApply({ from: "x", rows: [{ d: "2026-12-14", d2: "2026-12-14", text: "하루", dup: false, off: false }] });
+assert.strictEqual("d2" in 넣은계획[0], false, "하루짜리에는 끝 날짜를 달지 않는다");
+
+/* ---------- 띠 자리: 걸친 날마다 어디쯤인지 ---------- */
+const 띠 = src.slice(src.indexOf("function planSpan"), src.indexOf("const planToggle"));
+const { planSpan } = new Function("parseDate", 띠 + "; return { planSpan };")(
+  (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); });
+const 기간 = { d: "2026-12-14", d2: "2026-12-18", text: "수령" };   // 월~금
+assert.deepStrictEqual(planSpan(기간, "2026-12-14", 1), { cls: " sp sp-s", head: true }, "시작 날은 왼쪽 끝, 글을 적는다");
+assert.deepStrictEqual(planSpan(기간, "2026-12-16", 1), { cls: " sp sp-m", head: false }, "가운데 날은 띠만");
+assert.deepStrictEqual(planSpan(기간, "2026-12-18", 1), { cls: " sp sp-e", head: false }, "끝 날은 오른쪽 끝");
+assert.strictEqual(planSpan(기간, "2026-12-16", 3).head, true, "주 첫날(여기서는 수요일)에는 글을 다시 적는다");
+assert.deepStrictEqual(planSpan({ d: "2026-12-14", text: "하루" }, "2026-12-14"), { cls: "", head: true }, "하루짜리는 띠가 아니다");
+
+console.log("계획 넣기, 띠 자리 시험 통과");
