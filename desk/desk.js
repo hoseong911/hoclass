@@ -3428,27 +3428,47 @@ function parseSchedule(text, baseYear) {
 }
 
 /* 공문(에듀파인 등) 본문을 붙여 넣어 일정을 뽑는다(선생님 지시 2026-12-05).
-   공문은 날짜와 이름이 한 줄에 나란히 있지 않아 parseSchedule 로는 「가. 시험 일자:」 같은 토막만 나온다.
-   그래서 (1) 라벨(시험 일자, 회의 일시, 제출 기한)이 붙은 날짜를 줍고, (2) 표처럼 날짜만 혼자 있는 줄은
-   위에서 가장 가까운 라벨 머리글과 짝지우고, (3) 공문번호 뒤 괄호 날짜(관련 줄)는 발신일이라 버린다.
-   기계가 지은 이름은 믿을 수 없으니 넣기 전에 고치고 뺄 수 있게 보여 준다(planImportSec). */
+   공문은 날짜와 이름이 한 줄에 나란히 있지 않아 parseSchedule 로는 「가. 시험 일자:」 같은 토막만 나온다. 그래서
+   (1) 「… :」 로 끝나는 라벨이 붙은 날짜를 줍고, (2) 표처럼 날짜만 혼자 있는 줄은 위에서 가장 가까운 라벨
+   머리글과 짝지우고, (3) 공문번호 뒤 괄호 날짜(관련 줄)는 보낸 날이라 버린다. 기간과 시간, 장소는 이름 뒤
+   괄호에 적는다. 라벨만으로는 무슨 일인지 모르는 공문이 있어서(「수령 기간」) 본문에서 주제를 뽑아 앞에 붙인다.
+   기계가 지은 이름은 믿을 수 없으니 넣기 전에 고치고 뺄 수 있게 보여 준다(planPickView). */
 const GM_DATE = /(?:(\d{4})\s*[.\-/년]\s*)?(\d{1,2})\s*[.\-/월]\s*(\d{1,2})(?!\d)\s*일?\.?/;
 const GM_LABEL = /(일자|일시|기한|기간|날짜|시간)\s*[::]?\s*$/;
 const GM_WD = /^\s*\(\s*[월화수목금토일]\s*\)/;
+// 주제 뒤에 붙는 꾸밈말. 「북부 보람상 표창 대상자 명단」은 「북부 보람상 표창」이 주제다
+const GM_TAIL = /\s*(대상자\s*)?(명단|명부|계획안|계획|결과|현황|자료|실적|안내|공고|알림|신청|접수)$/;
 const gmName = (s) => String(s)
   .replace(/^\s*[○●□■◦·•\-–—]\s*/, "")                           // ○ - • 같은 글머리표
   .replace(/^\s*(?:[가-하]|\d{1,2}|[①-⑮])\s*[.)]\s*/, "")     // 가. 1) ① 같은 항목 번호를 뗀다
   .replace(/\s*[::]\s*$/, "")
+  .replace(/\s+및\s.*$/, "")                                      // 「표창일 및 표창 수여 방법」은 「표창일」
   .replace(/\s*(일자|일시|날짜)$/, "")                          // 「시험 일자」는 「시험」으로, 「제출 기한」은 그대로
   .replace(/^[\s.,]+|[\s.,]+$/g, "");
+
+/* 공문 주제. 본문 「2.」 항목에서 첫 목적격 조사(을, 를) 앞까지를 보고 연도와 꼬리 꾸밈말을 벗긴다.
+   스무 자를 넘으면 제목이 아니라 긴 문장을 집은 것이라 쓰지 않는다. */
+function gmTopic(lines) {
+  for (const line of lines) {
+    if (!/^2\s*[.)]/.test(line)) continue;
+    const s = line.replace(/^2\s*[.)]\s*/, "").replace(/\[[^\]]*\]/g, "");
+    const m = /^(.*?)(?:을|를)\s/.exec(s);
+    if (!m) return "";
+    let t = m[1].replace(/^\d{4}\s*(학년도|년도|년)\s*/, "").trim();
+    for (let b = t.replace(GM_TAIL, "").trim(); b !== t; b = t.replace(GM_TAIL, "").trim()) t = b;
+    return t.length <= 20 ? t : "";
+  }
+  return "";
+}
 function parseGongmun(text, baseYear) {
   const lines = String(text || "").split(/\r?\n/).map(s => s.replace(/\t/g, " ").trim());
+  const topic = gmTopic(lines);
   const out = [], seen = new Set();
-  let head = "";                                                // 표 머리글에서 본 라벨(제출 기한 …)
+  let head = "";                                                // 표 머리글에서 본 라벨(수령 기간 …)
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!line) continue;
-    if (/-\s*\d{3,}\s*\(/.test(line)) continue;                  // 「중등교육과-37139(2026. 11. 2.)」 는 보낸 날이다
+    if (/-\s*\d{3,}\s*\(/.test(line)) continue;                  // 「중등교육과-21305(2026. 11. 16.)」 는 보낸 날이다
     const m = GM_DATE.exec(line);
     if (!m) { if (GM_LABEL.test(line)) head = gmName(line); continue; }
     const mo = Number(m[2]), da = Number(m[3]);
@@ -3458,8 +3478,8 @@ function parseGongmun(text, baseYear) {
     const left = line.slice(0, m.index);
     let rest = line.slice(m.index + m[0].length).replace(GM_WD, "");
     let span = "";
-    const m2 = /^\s*[~\-–—]\s*(?:\d{4}\s*[.\-/년]\s*)?(\d{1,2})\s*[.\-/월]\s*(\d{1,2})(?!\d)\s*일?\.?/.exec(rest);
-    if (m2) { span = `~${Number(m2[1])}.${Number(m2[2])}`; rest = rest.slice(m2[0].length).replace(GM_WD, ""); }
+    const m2 = /^\s*[~\-–—]\s*(?:\d{4}\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})(?!\d)\s*일?\.?/.exec(rest);
+    if (m2) { span = `${mo}.${da}.~${Number(m2[1])}.${Number(m2[2])}.`; rest = rest.slice(m2[0].length).replace(GM_WD, ""); }
     const tm = /(\d{1,2}):(\d{2})/.exec(rest);
     const time = tm ? `${pad(Number(tm[1]))}:${tm[2]}` : "";
     if (tm) rest = rest.replace(tm[0], "");
@@ -3467,9 +3487,16 @@ function parseGongmun(text, baseYear) {
     const nx = lines[i + 1] || "";
     const pm = GM_DATE.test(nx) ? null : /(?:장소|위치)\s*[::]\s*(.+)$/.exec(nx);
     const place = pm ? pm[1].trim() : "";
-    const base = (GM_LABEL.test(left) ? gmName(left) : "") || gmName(rest) || gmName(left) || head;
+    // 「… :」 로 끝나거나 날짜 말로 끝나면 왼쪽이 라벨이다. 아니면 날짜 뒤 글을, 그것도 없으면 표 머리글을 쓴다
+    const labeled = /[::]\s*$/.test(left) || GM_LABEL.test(left);
+    let base = (labeled ? gmName(left) : "") || gmName(rest) || gmName(left) || head;
     if (!base) continue;
-    const title = [base, span, time, place ? `(${place})` : ""].filter(Boolean).join(" ").slice(0, 80);
+    if (span) base = base.replace(/\s*(기간|기한)$/, "").trim() || base;   // 기간은 괄호에 적는다
+    // 라벨만으로는 무슨 일인지 모르는 공문이 있다(「수령」). 주제의 낱말이 이름에 없으면 앞에 붙인다
+    if (topic && !topic.split(/\s+/).some(w => base.includes(w))) base = topic + " " + base;
+    const when = [span, time].filter(Boolean).join(" ");
+    const paren = [when, place].filter(Boolean).join(", ");
+    const title = (paren ? `${base} (${paren})` : base).slice(0, 80);
     const date = `${y}-${pad(mo)}-${pad(da)}`;
     const key = date + " " + title;
     if (seen.has(key)) continue;
