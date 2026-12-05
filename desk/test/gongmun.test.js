@@ -91,6 +91,36 @@ assert.deepStrictEqual(parseGongmun("12.24 겨울방학식", 2026),
   [{ date: "2026-12-24", title: "겨울방학식", end: "" }], "라벨이 없으면 날짜 뒤 글을 이름으로 쓴다");
 assert.deepStrictEqual(parseGongmun("가. 대상: 3학년 1반\n나. 금액: 100,000원", 2026), [], "날짜가 아닌 숫자는 줍지 않는다");
 
+
+/* ---------- 한글 파일(.hwpx) 글줄 뽑기 ---------- */
+const hwpxSrc = fs.readFileSync(path.join(__dirname, "..", "..", "shared", "hwpx-text.js"), "utf8").replace(/^export /gm, "");
+const { hwpxLines } = new Function(hwpxSrc + "; return { hwpxLines };")();
+const 섹션 = '<hs:sec xmlns:hp="x"><hp:p><hp:run><hp:t>가. 시험 일자: 2026. 11. 16.(금)</hp:t></hp:run></hp:p>'
+  + '<hp:p><hp:run><hp:t>첫 줄</hp:t><hp:lineBreak/><hp:t>둘째 줄</hp:t></hp:run></hp:p>'
+  + '<hp:tbl><hp:tr><hp:tc><hp:p><hp:t>제출 기한</hp:t></hp:p></hp:tc><hp:tc><hp:p><hp:t>2026. 11. 16.</hp:t></hp:p></hp:tc></hp:tr></hp:tbl>'
+  + '<hp:p><hp:run><hp:t>굵게 <hp:markpenBegin/>낀 표시<hp:markpenEnd/>도 글이다</hp:t></hp:run></hp:p>'
+  + '<hp:p><hp:run><hp:t>참가 &amp; 신청 &lt;필수&gt;</hp:t></hp:run></hp:p>'
+  + '<hp:p><hp:run><hp:t>   </hp:t></hp:run></hp:p></hs:sec>';
+assert.deepStrictEqual(hwpxLines(섹션), [
+  "가. 시험 일자: 2026. 11. 16.(금)",
+  "첫 줄",
+  "둘째 줄",
+  "제출 기한",
+  "2026. 11. 16.",
+  "굵게 낀 표시도 글이다",
+  "참가 & 신청 <필수>",
+], "문단, 강제 줄나눔, 표 칸마다 한 줄이고 빈 줄은 버린다\n실제: " + JSON.stringify(hwpxLines(섹션), null, 1));
+// 뽑아 놓은 글줄은 붙여 넣은 공문과 같은 모양이라 그대로 뽑개에 넣을 수 있다
+assert.deepStrictEqual(parseGongmun(hwpxLines(섹션).join("\n"), 2026), [
+  { date: "2026-11-16", title: "시험", end: "" },
+  { date: "2026-11-16", title: "제출 기한", end: "" },
+], "한글 파일에서 뽑은 글줄도 같은 길로 일정이 된다");
+
+/* 긴 문서(붙임 공고)에서는 주제를 뽑지 않는다. 「2.」 로 시작하는 줄이 본문 항목이 아니다 */
+const 긴문서 = ["2. 기존의 작품을 손질해 내는 것은 안 됩니다.", "○ 접수기간: 2026. 7. 1.(수) ~ 2026. 9. 3.(목)",
+  ...Array.from({ length: 70 }, (_, i) => "줄 " + i)].join("\n");
+assert.strictEqual(parseGongmun(긴문서, 2026)[0].title, "접수", "긴 문서는 주제를 붙이지 않는다");
+
 console.log("공문 일정 뽑기 시험 통과");
 
 /* ---------- 미리보기에서 넣는 셈: 체크, 날짜, 기간 ---------- */

@@ -200,7 +200,9 @@ function device(ls = {}) {        // ls: 이 기기 브라우저에 미리 있�
     .replace(/^import \* as GCal from "\.\/gcal\.js";$/m, "const GCal = window.__GCAL__;")
     .replace(/^import \* as Neis from "\.\/neis\.js";$/m, "const Neis = window.__NEIS__;")
     .replace(/^import \{ icon as svgIc, resolveIcon \} from "\.\.\/shared\/icons\.js";$/m,
-             "const svgIc = icon;");
+             "const svgIc = icon;")
+    .replace(/^import \{ hwpxText \} from "\.\.\/shared\/hwpx-text\.js";$/m,
+             "const hwpxText = () => { throw new Error(\"한글 파일은 시험에서 안 엽니다\"); };");
   const code = sideCode + "\n" + deskCode;
   if (/^\s*(import|export)\s/m.test(code)) throw new Error("import/export 를 못 걷어냈다");
   for (const [k, v] of Object.entries(ls)) w.localStorage.setItem(k, v);

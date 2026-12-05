@@ -3,6 +3,7 @@ import * as GCal from "./gcal.js";
 import * as Neis from "./neis.js";
 import { mergePlans, reconcile, livePlans, unsent } from "./plansync.js";
 import { icon as svgIc, resolveIcon } from "../shared/icons.js";
+import { hwpxText } from "../shared/hwpx-text.js";
 import { WIDGETS, widgetDef, DEFAULT_GRID, DEFAULT_PAGES, MAX_PAGES, GRID_MIN, GRID_MAX,
          okGrid, okPages, normalize, pagesIn, hits, freeSlot, turnOn, moveToPage,
          cellSize, moved } from "./grid.js";
@@ -3413,7 +3414,7 @@ function parseSchedule(text, baseYear) {
     // 학년도는 3월에 시작한다. 연도가 없으면 1~2월만 다음 해로 본다.
     const y = m[1] ? Number(m[1]) : (mo >= 3 ? baseYear : baseYear + 1);
     let rest = line.slice(m.index + m[0].length);
-    rest = rest.replace(/^\s*[~\-–—]\s*(?:\d{4}\s*[-./년]\s*)?\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?/, ""); // 기간이면 끝 날짜를 뗀다
+    rest = rest.replace(/^\s*[~\-–—∼〜]\s*(?:\d{4}\s*[-./년]\s*)?\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?/, ""); // 기간이면 끝 날짜를 뗀다
     rest = rest.replace(/^[\s.,]*(\([^)]*\))?[\s.,]*/, "");
     let name = rest.trim() || line.slice(0, m.index).trim();
     name = name.replace(/[\s.,]+$/, "");
@@ -3439,7 +3440,7 @@ const GM_WD = /^\s*\(\s*[월화수목금토일]\s*\)/;
 // 주제 뒤에 붙는 꾸밈말. 「북부 보람상 표창 대상자 명단」은 「북부 보람상 표창」이 주제다
 const GM_TAIL = /\s*(대상자\s*)?(명단|명부|계획안|계획|결과|현황|자료|실적|안내|공고|알림|신청|접수)$/;
 const gmName = (s) => String(s)
-  .replace(/^\s*[○●□■◦·•\-–—]\s*/, "")                           // ○ - • 같은 글머리표
+  .replace(/^\s*[○●□■◦·•\-–—∼〜]\s*/, "")                           // ○ - • 같은 글머리표
   .replace(/^\s*(?:[가-하]|\d{1,2}|[①-⑮])\s*[.)]\s*/, "")     // 가. 1) ① 같은 항목 번호를 뗀다
   .replace(/\s*[::]\s*$/, "")
   .replace(/\s+및\s.*$/, "")                                      // 「표창일 및 표창 수여 방법」은 「표창일」
@@ -3449,6 +3450,9 @@ const gmName = (s) => String(s)
 /* 공문 주제. 본문 「2.」 항목에서 첫 목적격 조사(을, 를) 앞까지를 보고 연도와 꼬리 꾸밈말을 벗긴다.
    스무 자를 넘으면 제목이 아니라 긴 문장을 집은 것이라 쓰지 않는다. */
 function gmTopic(lines) {
+  // 공문 본문은 짧다(붙여 넣으면 쉰 줄 안쪽). 붙임 공고처럼 긴 문서는 「2.」 로 시작하는 줄이
+  // 본문 항목이 아니라 아무 줄일 수 있어서 주제를 뽑지 않는다(「기존의 작품」 같은 토막이 나온다).
+  if (lines.length > 60) return "";
   for (const line of lines) {
     if (!/^2\s*[.)]/.test(line)) continue;
     const s = line.replace(/^2\s*[.)]\s*/, "").replace(/\[[^\]]*\]/g, "");
@@ -3478,7 +3482,7 @@ function parseGongmun(text, baseYear) {
     const left = line.slice(0, m.index);
     let rest = line.slice(m.index + m[0].length).replace(GM_WD, "");
     let end = "";                                                // 기간이면 끝 날짜. 넣을 때 그 사이 평일마다 한 줄씩 들어간다
-    const m2 = /^\s*[~\-–—]\s*(?:(\d{4})\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})(?!\d)\s*일?\.?/.exec(rest);
+    const m2 = /^\s*[~\-–—∼〜]\s*(?:(\d{4})\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})(?!\d)\s*일?\.?/.exec(rest);
     if (m2) {
       const emo = Number(m2[2]), eda = Number(m2[3]);
       const ey = m2[1] ? Number(m2[1]) : (emo < mo ? y + 1 : y);  // 12월 ~ 1월처럼 해를 넘기면 다음 해다
@@ -3534,15 +3538,12 @@ function planImportSec() {
   if (!W || !W.ready || keyStateNow() !== "open") return setSec("계획 올리기", [h("p", { class: "set-state", text: "교무수첩을 열면 올릴 수 있습니다." })]);
   const err = h("p", { class: "form-err", role: "alert", text: planImpErr });
   const fail = (e) => { planImpErr = (e && e.message) || "읽지 못했습니다."; err.textContent = planImpErr; };
-  const fileIn = h("input", { type: "file", id: "planFile", accept: ".xlsx,.xls,.csv", hidden: true, onchange: async () => {
+  const fileIn = h("input", { type: "file", id: "planFile", accept: ".xlsx,.xls,.csv,.hwpx,.hwp,.txt", hidden: true, onchange: async () => {
     const f = fileIn.files && fileIn.files[0];
     if (!f) return;
     planImpErr = "";
-    try {
-      const rows = await readRosterFile(f, true);
-      planPlan = makePlanPlan(rows.map(r => r.filter(c => String(c).trim()).join(" ")), f.name);
-      if (!planPlan.rows.length) { planPlan = null; throw new Error("파일에서 날짜와 할 일을 찾지 못했습니다. 양식처럼 날짜 칸과 내용 칸을 채워 주세요."); }
-    } catch (e) { fail(e); return; }
+    try { planPlan = await planFromFile(f); }
+    catch (e) { planPlan = null; fail(e); return; }
     renderSet();
   } });
   const ta = h("textarea", { id: "planText", "aria-label": "계획 붙여넣기" });
@@ -3588,6 +3589,31 @@ function planImportSec() {
     preview], err);
 }
 
+/* 파일에서 일정 뽑기(선생님 지시 2026-12-05). 엑셀, CSV 는 날짜 칸과 내용 칸이 나란한 표라 표 꼴로 먼저 보고,
+   한글 파일(.hwpx)과 글 파일은 공문 꼴로 먼저 본다. 못 찾으면 서로 바꿔 한 번 더 본다.
+   구형 .hwp 는 2진 파일이라 읽을 수 없다 — .hwpx 로 저장하라고 알린다. */
+async function planFromFile(f) {
+  const name = (f.name || "").toLowerCase();
+  if (name.endsWith(".hwp")) {
+    throw new Error("구형 한글 파일(.hwp)은 읽지 못합니다. 한글에서 「다른 이름으로 저장」으로 한글 표준 문서(.hwpx)를 만들어 올리거나, 본문을 복사해 붙여 넣어 주세요.");
+  }
+  const doc = name.endsWith(".hwpx") || name.endsWith(".txt");
+  let table, cells;
+  if (name.endsWith(".hwpx")) table = cells = await hwpxText(f);
+  else if (name.endsWith(".txt")) table = cells = await f.text();
+  else {
+    const rows = await readRosterFile(f, true);
+    table = rows.map(r => r.filter(c => String(c).trim()).join(" ")).join("\n");   // 표 꼴: 한 줄에 날짜와 내용
+    cells = rows.flat().map(c => String(c).trim()).filter(Boolean).join("\n");     // 공문 꼴: 칸마다 한 줄
+  }
+  const asDoc = () => makePlanPlan(cells.split("\n"), f.name, parseGongmun);
+  const asTable = () => makePlanPlan(table.split("\n"), f.name);
+  const first = doc ? asDoc() : asTable();
+  if (first.rows.length) return first;
+  const again = doc ? asTable() : asDoc();
+  if (again.rows.length) return again;
+  throw new Error("파일에서 날짜를 찾지 못했습니다. 날짜 칸과 내용 칸이 있는 표이거나, 공문처럼 날짜가 적힌 줄이 있어야 합니다.");
+}
 /* 「계획 올리기」와 공문 창이 같이 쓰는 미리보기와 넣는 셈. 줄마다 체크(빼기), 날짜 칸, 이름 칸이고
    기간이면 끝 날짜 칸이 하나 더 붙는다. 기계가 뽑은 이름과 날짜는 믿을 수 없으니 넣기 전에 고치고
    뺀다(선생님 지시 2026-12-05). */
@@ -3635,9 +3661,18 @@ function openGongmun() {
   const err = h("p", { class: "form-err", role: "alert", text: gmErr });
   const ta = h("textarea", { id: "gmText", "aria-label": "공문 붙여넣기", value: gmText,
     oninput: (e) => { gmText = e.target.value; } });
+  const fileIn = h("input", { type: "file", id: "gmFile", accept: ".xlsx,.xls,.csv,.hwpx,.hwp,.txt", hidden: true, onchange: async () => {
+    const f = fileIn.files && fileIn.files[0];
+    if (!f) return;
+    try { gmPlan = await planFromFile(f); gmErr = ""; openGongmun(); }
+    catch (e) { gmErr = (e && e.message) || "파일을 읽지 못했습니다."; err.textContent = gmErr; }
+  } });
+  const fileBtn = h("button", { class: "btn small secondary", type: "button", id: "gmUp", text: "파일에서",
+    "aria-label": "엑셀, 한글 파일에서 찾기", onclick: () => { fileIn.value = ""; fileIn.click(); } });
   const form = h("form", { id: "gmForm", class: "form-grid", onsubmit: (e) => e.preventDefault() },
-    gmPlan ? null : h("p", { class: "tip", text: "에듀파인 등에서 공문 본문을 복사해 붙여 넣고 찾기를 누르세요. 날짜가 적힌 줄을 모아 보여 줍니다." }),
-    gmPlan ? planPickView(gmPlan, openGongmun) : ta);
+    gmPlan ? null : h("p", { class: "tip", text: "에듀파인 등에서 공문 본문을 복사해 붙여 넣고 찾기를 누르세요. 엑셀이나 한글 파일(.hwpx)이면 「파일에서」를 누르세요." }),
+    gmPlan ? planPickView(gmPlan, openGongmun) : ta,
+    fileIn);
   const find = h("button", { class: "btn small", type: "button", id: "gmFind", text: "찾기", "aria-label": "공문에서 일정 찾기", onclick: () => {
     const plan = makePlanPlan(gmText.split(/\r?\n/), "붙여 넣은 공문", parseGongmun);
     if (!plan.rows.length) {
@@ -3656,7 +3691,7 @@ function openGongmun() {
   } });
   const again = h("button", { class: "btn small secondary", type: "button", id: "gmAgain", text: "다시 붙여넣기", onclick: () => { gmPlan = null; openGongmun(); } });
   openModal({ id: "gmModal", title: "공문에서 일정 넣기", form, err,
-    action: gmPlan ? [apply, again] : find, closeId: "gmClose" });
+    action: gmPlan ? [apply, again] : [find, fileBtn], closeId: "gmClose" });
 }
 
 /* 설정 업무 탭: 학사 일정을 글로 붙여 넣어 D-day 에 넣는다(전에는 D-day 위젯의 「일정 붙여넣기」) */
