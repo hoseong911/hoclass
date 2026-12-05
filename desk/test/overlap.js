@@ -221,7 +221,7 @@ async function dumpWidgets() {
   if (nowEl) {
     const copy = nowEl.cloneNode(true);
     copy.querySelector("#nowMain").textContent = "3교시 2-2";
-    copy.querySelector("#nowSub").textContent = "13:30에 5교시 시작, 1시간 10분 남음";
+    copy.querySelector("#nowSub").textContent = "13:30 5교시 시작까지 1시간 10분";
     copy.querySelector("#nowNext").innerHTML =
       '<span>다음 <b>5교시 2-1</b></span><span class="num">13:30 시작, 2시간 10분 후</span>';
     copy.querySelector("#nowAside").textContent = "오늘 수업 7시간";

@@ -1884,7 +1884,7 @@ function checkDailyWeek() {
   breakCloud();
   await until(() => A.$("sync").textContent.includes("끊"), "끊기면 까닭을 알린다: " + A.$("sync").textContent);
   assert(A.$("tools").classList.contains("alert"), "저장이 어긋나면 우상단 도구가 저절로 보인다");
-  await until(() => A.$("sync").textContent.includes("모든 기기에 저장됨"), "스스로 다시 붙는다", 30000);
+  await until(() => A.$("sync").textContent.includes("모든 기기에 저장"), "스스로 다시 붙는다", 30000);
   assert(!A.$("tools").classList.contains("alert"), "다시 붙으면 도구가 다시 숨는다");
 
   /* ---------- 나가기 ---------- */
