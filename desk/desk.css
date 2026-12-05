@@ -1316,6 +1316,12 @@ body.set-on .pagebar, body.set-on .tools { display: none; }
 .mo-ev.cal, .mo-ev.off { background: var(--warn-soft); color: var(--warn); }
 .mo-ev.dday { background: var(--pass-soft); color: var(--ink); }
 .mo-ev.due { background: var(--surface-2); color: var(--muted); }
+/* 여러 날 걸친 계획(d2): 걸친 날마다 띠를 두고 글은 시작 날과 주 첫날에만 적는다. 안쪽 모서리를 각지게 해서
+   한 줄로 쭉 이어 보이게 한다(구글 캘린더처럼). 글이 없는 날도 띠 높이는 지킨다 */
+.mo-ev.sp { min-height: 17px; }
+.mo-ev.sp-s { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.mo-ev.sp-m { border-radius: 0; }
+.mo-ev.sp-e { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .mo-more { font-size: 11px; color: var(--faint); }
 @media (max-width: 1100px) { .mo-cell { min-height: 64px; } }
 @media (max-width: 600px) { .mo-ev { display: none; } .mo-cell { min-height: 44px; } }
