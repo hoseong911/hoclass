@@ -1,127 +1,120 @@
-/* 공문 본문에서 일정을 뽑는 parseGongmun 과, 미리보기에서 넣는 planPickApply 를 desk.js 에서 떼어 와
-   못박는다. (cd desk && node test/gongmun.test.js)
-   본보기 둘은 선생님이 2026-12-05 에 에듀파인에서 복사해 준 공문 그대로다. */
+/* 공문 본문에서 일정을 뽑는 길과, 미리보기에서 넣는 planPickApply 를 desk.js 에서 떼어 와 못박는다.
+   (cd desk && node test/gongmun.test.js)
+   뽑는 일은 Claude 가 하므로(2026-12-08) 바깥 인터넷을 부르지 않는다. fetch 를 가짜로 끼워
+   「받은 글을 어떻게 읽는가」와 「무엇을 보내는가」만 시험한다. */
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const src = fs.readFileSync(path.join(__dirname, "..", "desk.js"), "utf8");
 const 뽑는것 = src.slice(src.indexOf("/* 공문(에듀파인"), src.indexOf("function allDdays"));
-const pre = 'const pad = (n) => String(n).padStart(2, "0");\n';
-const { parseGongmun } = new Function(pre + 뽑는것 + "; return { parseGongmun };")();
+const 끼우기 = (fetch) => new Function("fetch", 뽑는것 + "; return { parseGongmun, gmRows, gmDate };")(fetch);
+const { parseGongmun, gmRows, gmDate } = 끼우기(() => { throw new Error("부르지 말아야 한다"); });
 
-/* ---------- 첫째 본보기: 임용시험 감독관 추천 (라벨과 표, 주제는 너무 길어 쓰지 않는다) ---------- */
-const 공문1 = [
-  "1. 관련: 인천광역시교육청 중등교육과-37139(2026. 11. 2.)",
-  "2. 2027학년도 인천광역시교육청 중등학교[특수(중등)‧보건‧사서‧전문상담‧영양 포함]임용후보자 선정경쟁시험(1차) 시행에 따른 감독관 추천을 다음과 같이 요청하오니, 유의사항을 숙지하시어 기한 내에 추천하여 주시기 바랍니다.",
-  "  가. 시험 일자: 2026. 11. 16.(금)",
-  "  나. 감독관 회의 일시: 2026. 11. 28.(토) 07:10 ",
-  "  다. 감독관 회의 장소: 시험장별 감독관 회의실",
-  "  라. 감독관 추천 요청 인원: 【붙임1】 추천 인원 배정표 참고",
-  "  마. 제출 안내",
-  "",
-  "제출 기한",
-  "제출 내용",
-  "제출처",
-  "제출 방법",
-  "2026. 11. 16.(금)",
-  "【붙임2】 추천 양식",
-  "북부교육지원청 ",
-  "중등교육과",
-  "(전자문서)",
-  "전자문서",
-  "(비공개 6호, ",
-  "열람제한 영구)",
-  "",
-  "  바. 추천시 유의사항",
-  "    1) 감독관 추천시 정감독관과 부감독관을 구별하여 추천",
-  "    2) 정감독관의 경우 가급적 보직교사 추천",
-  "    3) 기간제교원 추천 제외(복도감독관도 추천 제외)",
-  "    4) 감독관은 본인 및 배우자의 직계 존‧비속, 형제자매, 조카(배우자 포함) 중 본 시험 응시자가 없어야 함",
-  "  사. 지급수당: 감독관(8시간 이하 100,000원, 8시간 초과 120,000원)",
-  "",
-  "붙임  1. 2027학년도 중등교사 임용시험(1차) 감독관 추천 인원 배정표 1부.",
-  "        2. 2027학년도 중등교사 임용시험(1차) 감독관 추천(양식) 1부.  끝.",
-].join("\n");
+// 중계소가 돌려준 척하는 가짜. 보낸 몸통을 적어 두고 들여다본다
+function 가짜중계소(blocks, { ok = true, status = 200, boom = false } = {}) {
+  const 본 = {};
+  const fetch = async (url, opt) => {
+    본.url = url;
+    본.body = JSON.parse(opt.body);
+    if (boom) throw new Error("끊김");
+    return { ok, status, json: async () => ({ content: blocks }) };
+  };
+  return { 본, ...끼우기(fetch) };
+}
+const 글조각 = (t) => [{ type: "text", text: t }];
 
-const got1 = parseGongmun(공문1, 2026);
-assert.deepStrictEqual(got1, [
-  { date: "2026-11-16", title: "시험", end: "" },
-  { date: "2026-11-28", title: "감독관 회의 (07:10, 시험장별 감독관 회의실)", end: "" },
-  { date: "2026-11-16", title: "제출 기한", end: "" },
-], "일정 세 건, 보낸 날(11.2)과 붙임 줄은 빠진다\n실제: " + JSON.stringify(got1, null, 1));
+/* ---------- 받은 글 읽기 (gmRows) ---------- */
+assert.deepStrictEqual(gmRows('[{"date":"2026-12-17","title":"졸업생 노트북 확인서 제출","end":""}]', 2026),
+  [{ date: "2026-12-17", title: "졸업생 노트북 확인서 제출", end: "" }], "고른 꼴은 그대로 읽는다");
 
-/* ---------- 둘째 본보기: 북부 보람상 표창 (라벨이 「… 방법:」 으로 끝나고, 주제는 본문에만 있다) ---------- */
-const 공문2 = [
-  "1. 관련: 인천광역시북부교육지원청 중등교육과-21305(2026. 11. 16.)",
-  "2. 2026년 북부 보람상 표창 대상자 명단을 붙임과 같이 안내하오니, 각 학교에서는 표창장을 수령하여 해당 교원에게 전수하여 주시기 바랍니다.",
-  "  가. 훈격: 교육장 표창",
-  "  나. 표창일 및 표창 수여 방법: 2026. 12. 31., 학교 일정에 의거하여 학교장 전수 ",
-  "  다. 표창장 수령 장소 및 기간",
-  "",
-  "구분",
-  "수령 장소",
-  "수령 기간",
-  "중등",
-  "북부교육지원청 중등교육과(3층)",
-  "2026. 12. 14.(월) ~ 12. 18.(금) 17:00",
-  "",
-  "    ",
-  "붙임  2026 북부 보람상 표창 대상자 명부(중학교) 1부.  끝.",
-].join("\n");
+assert.deepStrictEqual(gmRows('네, 뽑았습니다.\n```json\n[{"date":"2026-12-14","title":"표창장 수령","end":"2026-12-18"}]\n```\n끝.', 2026),
+  [{ date: "2026-12-14", title: "표창장 수령", end: "2026-12-18" }], "코드 울타리와 앞뒤 말이 붙어 와도 배열만 떼어 읽는다");
 
-const got2 = parseGongmun(공문2, 2026);
-assert.deepStrictEqual(got2, [
-  { date: "2026-12-31", title: "표창일", end: "" },
-  { date: "2026-12-14", title: "북부 보람상 표창 수령 (17:00)", end: "2026-12-18" },
-], "주제(북부 보람상 표창)를 본문에서 뽑아 붙이고, 기간은 끝 날짜로 들고 온다\n실제: " + JSON.stringify(got2, null, 1));
+assert.deepStrictEqual(gmRows(JSON.stringify([
+  { date: "2026. 12. 17.", title: "날짜 꼴이 틀림" },
+  { date: "2026-13-01", title: "없는 달" },
+  { date: "2026-12-00", title: "없는 날" },
+  { date: "2026-12-17", title: "   " },
+  { date: "2026-12-17" },
+  "글자가 들어옴",
+  null,
+  { date: "2026-12-18", title: "쓸 만한 것" },
+]), 2026), [{ date: "2026-12-18", title: "쓸 만한 것", end: "" }], "날짜나 이름이 쓸 수 없으면 그 줄만 버린다");
 
-/* ---------- 주제를 붙이는 때와 붙이지 않는 때 ---------- */
-const 주제 = "2. 2026년 북부 보람상 표창 대상자 명단을 안내합니다.\n";
-assert.strictEqual(parseGongmun(주제 + "가. 수령 기간: 12. 14. ~ 12. 18.", 2026)[0].title,
-  "북부 보람상 표창 수령", "라벨에 주제 낱말이 없으면 주제를 붙인다");
-assert.strictEqual(parseGongmun(주제 + "가. 표창 일자: 12. 31.", 2026)[0].title,
-  "표창", "라벨에 주제 낱말이 이미 있으면 붙이지 않는다");
+assert.deepStrictEqual(gmRows('[{"date":"2026-12-18","title":"거꾸로 기간","end":"2026-12-14"},{"date":"2026-12-20","title":"같은 날","end":"2026-12-20"}]', 2026),
+  [{ date: "2026-12-18", title: "거꾸로 기간", end: "" }, { date: "2026-12-20", title: "같은 날", end: "" }],
+  "끝 날짜가 시작과 같거나 앞서면 떼고 하루로 둔다");
 
-/* ---------- 기간, 연도 없는 날짜, 한 줄짜리 보통 일정 ---------- */
-assert.deepStrictEqual(parseGongmun("가. 운영 기간: 2027. 1. 5.(화) ~ 1. 8.(금)", 2026),
-  [{ date: "2027-01-05", title: "운영", end: "2027-01-08" }], "기간은 끝 날짜로 들고 오고 이름의 「기간」은 뗀다");
-assert.deepStrictEqual(parseGongmun("가. 신청 기간: 12. 28. ~ 1. 9.", 2026),
-  [{ date: "2026-12-28", title: "신청", end: "2027-01-09" }], "12월 ~ 1월은 끝 날짜가 다음 해다");
-assert.deepStrictEqual(parseGongmun("○ 제출 기한: 12. 24.(목) 17:00", 2026),
-  [{ date: "2026-12-24", title: "제출 기한 (17:00)", end: "" }], "연도가 없으면 3월 시작 학년도로 본다");
-assert.deepStrictEqual(parseGongmun("12.24 겨울방학식", 2026),
-  [{ date: "2026-12-24", title: "겨울방학식", end: "" }], "라벨이 없으면 날짜 뒤 글을 이름으로 쓴다");
-assert.deepStrictEqual(parseGongmun("가. 대상: 3학년 1반\n나. 금액: 100,000원", 2026), [], "날짜가 아닌 숫자는 줍지 않는다");
+assert.deepStrictEqual(gmRows('[{"date":"2026-12-17","title":"제출"},{"date":"2026-12-17","title":"제출"}]', 2026),
+  [{ date: "2026-12-17", title: "제출", end: "" }], "같은 날 같은 이름은 하나만 남긴다");
 
+assert.strictEqual(gmRows(JSON.stringify([{ date: "2026-12-17", title: "여러\n줄로   온   이름" }]), 2026)[0].title,
+  "여러 줄로 온 이름", "줄바꿈과 겹친 빈칸은 빈칸 하나로 모은다");
+assert.strictEqual(gmRows(`[{"date":"2026-12-17","title":"${"가".repeat(200)}"}]`, 2026)[0].title.length,
+  80, "이름은 80자까지만 쓴다");
 
-/* ---------- 한글 파일(.hwpx) 글줄 뽑기 ---------- */
-const hwpxSrc = fs.readFileSync(path.join(__dirname, "..", "..", "shared", "hwpx-text.js"), "utf8").replace(/^export /gm, "");
-const { hwpxLines } = new Function(hwpxSrc + "; return { hwpxLines };")();
-const 섹션 = '<hs:sec xmlns:hp="x"><hp:p><hp:run><hp:t>가. 시험 일자: 2026. 11. 16.(금)</hp:t></hp:run></hp:p>'
-  + '<hp:p><hp:run><hp:t>첫 줄</hp:t><hp:lineBreak/><hp:t>둘째 줄</hp:t></hp:run></hp:p>'
-  + '<hp:tbl><hp:tr><hp:tc><hp:p><hp:t>제출 기한</hp:t></hp:p></hp:tc><hp:tc><hp:p><hp:t>2026. 11. 16.</hp:t></hp:p></hp:tc></hp:tr></hp:tbl>'
-  + '<hp:p><hp:run><hp:t>굵게 <hp:markpenBegin/>낀 표시<hp:markpenEnd/>도 글이다</hp:t></hp:run></hp:p>'
-  + '<hp:p><hp:run><hp:t>참가 &amp; 신청 &lt;필수&gt;</hp:t></hp:run></hp:p>'
-  + '<hp:p><hp:run><hp:t>   </hp:t></hp:run></hp:p></hs:sec>';
-assert.deepStrictEqual(hwpxLines(섹션), [
-  "가. 시험 일자: 2026. 11. 16.(금)",
-  "첫 줄",
-  "둘째 줄",
-  "제출 기한",
-  "2026. 11. 16.",
-  "굵게 낀 표시도 글이다",
-  "참가 & 신청 <필수>",
-], "문단, 강제 줄나눔, 표 칸마다 한 줄이고 빈 줄은 버린다\n실제: " + JSON.stringify(hwpxLines(섹션), null, 1));
-// 뽑아 놓은 글줄은 붙여 넣은 공문과 같은 모양이라 그대로 뽑개에 넣을 수 있다
-assert.deepStrictEqual(parseGongmun(hwpxLines(섹션).join("\n"), 2026), [
-  { date: "2026-11-16", title: "시험", end: "" },
-  { date: "2026-11-16", title: "제출 기한", end: "" },
-], "한글 파일에서 뽑은 글줄도 같은 길로 일정이 된다");
+assert.deepStrictEqual(gmRows("[]", 2026), [], "뽑을 것이 없으면 빈 목록이다");
+assert.throws(() => gmRows('[{"date":"x", "title":}]', 2026), /일정 목록을 받지 못했습니다/, "JSON 이 깨져 있으면 오류를 낸다");
+assert.throws(() => gmRows("일정을 찾지 못했습니다", 2026), /일정 목록을 받지 못했습니다/, "배열이 아예 없으면 오류를 낸다");
 
-/* 긴 문서(붙임 공고)에서는 주제를 뽑지 않는다. 「2.」 로 시작하는 줄이 본문 항목이 아니다 */
-const 긴문서 = ["2. 기존의 작품을 손질해 내는 것은 안 됩니다.", "○ 접수기간: 2026. 7. 1.(수) ~ 2026. 9. 3.(목)",
-  ...Array.from({ length: 70 }, (_, i) => "줄 " + i)].join("\n");
-assert.strictEqual(parseGongmun(긴문서, 2026)[0].title, "접수", "긴 문서는 주제를 붙이지 않는다");
+assert.strictEqual(gmDate("2027-01-05"), "2027-01-05");
+assert.strictEqual(gmDate("2027-1-5"), "", "한 자리 달과 날은 받지 않는다");
 
-console.log("공문 일정 뽑기 시험 통과");
+/* ---------- 중계소에 다녀오기 (parseGongmun) ---------- */
+(async () => {
+  // 생각하는 모델은 첫 조각이 생각이다. 글 조각만 모아야 한다
+  const 생각 = 가짜중계소([{ type: "thinking", thinking: "어디 보자" },
+    { type: "text", text: '[{"date":"2026-12-17","title":"확인서 제출","end":""}]' }]);
+  assert.deepStrictEqual(await 생각.parseGongmun("가. 제출 기한: 12. 17.", 2026),
+    [{ date: "2026-12-17", title: "확인서 제출", end: "" }], "생각 조각은 건너뛰고 글 조각만 읽는다");
+
+  // 보내는 몸통
+  const 봄 = 가짜중계소(글조각("[]"));
+  await 봄.parseGongmun("아무 공문", 2026);
+  assert.ok(/claudeProxy$/.test(봄.본.url), "열쇠가 든 중계소로 보낸다(화면은 열쇠를 모른다)");
+  assert.ok(봄.본.body.model && 봄.본.body.max_tokens && Array.isArray(봄.본.body.messages),
+    "중계소가 바라는 세 칸(model, max_tokens, messages)을 다 보낸다");
+  const 프롬 = 봄.본.body.messages[0].content;
+  assert.ok(프롬.includes("아무 공문"), "공문 본문을 그대로 넣는다");
+  assert.ok(프롬.includes("2026년") && 프롬.includes("2027년"), "연도가 없는 날짜를 가릴 학년도 규칙을 적어 보낸다");
+
+  // 빈 글이면 중계소에 가지 않는다(괜히 돈 쓰지 않게)
+  const 빈것 = 가짜중계소(글조각("[]"));
+  assert.deepStrictEqual(await 빈것.parseGongmun("   \n  ", 2026), [], "빈 글은 빈 목록이다");
+  assert.strictEqual(빈것.본.url, undefined, "빈 글로는 중계소를 부르지 않는다");
+
+  // 긴 붙임 문서는 앞부분만
+  const 긴것 = 가짜중계소(글조각("[]"));
+  await 긴것.parseGongmun("가".repeat(50000), 2026);
+  const 긴프롬 = 긴것.본.body.messages[0].content;
+  assert.ok(긴프롬.includes("가".repeat(20000)) && !긴프롬.includes("가".repeat(20001)),
+    "20000자까지만 보낸다");
+
+  // 못 갔을 때
+  await assert.rejects(() => 가짜중계소(글조각("[]"), { boom: true }).parseGongmun("공문", 2026),
+    /인터넷에 닿지 못해/, "끊기면 사람 말로 알린다");
+  await assert.rejects(() => 가짜중계소(글조각("[]"), { ok: false, status: 503 }).parseGongmun("공문", 2026),
+    /503/, "중계소가 거절하면 상태 번호를 함께 알린다");
+
+  /* ---------- 한글 파일(.hwpx) 글줄 뽑기 ---------- */
+  const hwpxSrc = fs.readFileSync(path.join(__dirname, "..", "..", "shared", "hwpx-text.js"), "utf8").replace(/^export /gm, "");
+  const { hwpxLines } = new Function(hwpxSrc + "; return { hwpxLines };")();
+  const 섹션 = '<hs:sec xmlns:hp="x"><hp:p><hp:run><hp:t>가. 시험 일자: 2026. 11. 16.(금)</hp:t></hp:run></hp:p>'
+    + '<hp:p><hp:run><hp:t>첫 줄</hp:t><hp:lineBreak/><hp:t>둘째 줄</hp:t></hp:run></hp:p>'
+    + '<hp:tbl><hp:tr><hp:tc><hp:p><hp:t>제출 기한</hp:t></hp:p></hp:tc><hp:tc><hp:p><hp:t>2026. 11. 16.</hp:t></hp:p></hp:tc></hp:tr></hp:tbl>'
+    + '<hp:p><hp:run><hp:t>굵게 <hp:markpenBegin/>낀 표시<hp:markpenEnd/>도 글이다</hp:t></hp:run></hp:p>'
+    + '<hp:p><hp:run><hp:t>참가 &amp; 신청 &lt;필수&gt;</hp:t></hp:run></hp:p>'
+    + '<hp:p><hp:run><hp:t>   </hp:t></hp:run></hp:p></hs:sec>';
+  assert.deepStrictEqual(hwpxLines(섹션), [
+    "가. 시험 일자: 2026. 11. 16.(금)",
+    "첫 줄",
+    "둘째 줄",
+    "제출 기한",
+    "2026. 11. 16.",
+    "굵게 낀 표시도 글이다",
+    "참가 & 신청 <필수>",
+  ], "문단, 강제 줄나눔, 표 칸마다 한 줄이고 빈 줄은 버린다\n실제: " + JSON.stringify(hwpxLines(섹션), null, 1));
+
+  console.log("공문 일정 뽑기 시험 통과");
+})().catch(e => { console.error(e); process.exit(1); });
 
 /* ---------- 미리보기에서 넣는 셈: 체크, 날짜, 기간 ---------- */
 const 넣는것 = src.slice(src.indexOf("/* 「계획 올리기」와 공문 창이"), src.indexOf("/* 공문 붙여넣기 창"));
