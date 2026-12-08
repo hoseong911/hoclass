@@ -3428,90 +3428,84 @@ function parseSchedule(text, baseYear) {
   return out;
 }
 
-/* 공문(에듀파인 등) 본문을 붙여 넣어 일정을 뽑는다(선생님 지시 2026-12-05).
-   공문은 날짜와 이름이 한 줄에 나란히 있지 않아 parseSchedule 로는 「가. 시험 일자:」 같은 토막만 나온다. 그래서
-   (1) 「… :」 로 끝나는 라벨이 붙은 날짜를 줍고, (2) 표처럼 날짜만 혼자 있는 줄은 위에서 가장 가까운 라벨
-   머리글과 짝지우고, (3) 공문번호 뒤 괄호 날짜(관련 줄)는 보낸 날이라 버린다. 기간과 시간, 장소는 이름 뒤
-   괄호에 적는다. 라벨만으로는 무슨 일인지 모르는 공문이 있어서(「수령 기간」) 본문에서 주제를 뽑아 앞에 붙인다.
+/* 공문(에듀파인 등) 본문에서 일정을 뽑는다(선생님 지시 2026-12-08: 글자 무늬로 자르던 길을 걷고 Claude 로).
+   공문은 말투와 날짜 자리가 기관마다 달라(「… 제출 바랍니다.(12. 17.까지)」, 표 칸, 쌍점 뒤) 무늬로
+   자르면 토씨만 집혔다. 열쇠는 hoistory 의 claudeProxy 안에 있고 화면은 열쇠를 모른다.
    기계가 지은 이름은 믿을 수 없으니 넣기 전에 고치고 뺄 수 있게 보여 준다(planPickView). */
-const GM_DATE = /(?:(\d{4})\s*[.\-/년]\s*)?(\d{1,2})\s*[.\-/월]\s*(\d{1,2})(?!\d)\s*일?\.?/;
-const GM_LABEL = /(일자|일시|기한|기간|날짜|시간)\s*[::]?\s*$/;
-const GM_WD = /^\s*\(\s*[월화수목금토일]\s*\)/;
-// 주제 뒤에 붙는 꾸밈말. 「북부 보람상 표창 대상자 명단」은 「북부 보람상 표창」이 주제다
-const GM_TAIL = /\s*(대상자\s*)?(명단|명부|계획안|계획|결과|현황|자료|실적|안내|공고|알림|신청|접수)$/;
-const gmName = (s) => String(s)
-  .replace(/^\s*[○●□■◦·•\-–—∼〜]\s*/, "")                           // ○ - • 같은 글머리표
-  .replace(/^\s*(?:[가-하]|\d{1,2}|[①-⑮])\s*[.)]\s*/, "")     // 가. 1) ① 같은 항목 번호를 뗀다
-  .replace(/\s*[::]\s*$/, "")
-  .replace(/\s+및\s.*$/, "")                                      // 「표창일 및 표창 수여 방법」은 「표창일」
-  .replace(/\s*(일자|일시|날짜)$/, "")                          // 「시험 일자」는 「시험」으로, 「제출 기한」은 그대로
-  .replace(/^[\s.,]+|[\s.,]+$/g, "");
+const GM_URL = "https://asia-northeast3-ho0911seong-56638.cloudfunctions.net/claudeProxy";
+const GM_MODEL = "claude-sonnet-5";
+const GM_MAX_IN = 20000;   // shortcut: 긴 붙임 문서는 앞부분만 보낸다. 뒤쪽 일정까지 필요하면 쪽을 갈라 올린다
 
-/* 공문 주제. 본문 「2.」 항목에서 첫 목적격 조사(을, 를) 앞까지를 보고 연도와 꼬리 꾸밈말을 벗긴다.
-   스무 자를 넘으면 제목이 아니라 긴 문장을 집은 것이라 쓰지 않는다. */
-function gmTopic(lines) {
-  // 공문 본문은 짧다(붙여 넣으면 쉰 줄 안쪽). 붙임 공고처럼 긴 문서는 「2.」 로 시작하는 줄이
-  // 본문 항목이 아니라 아무 줄일 수 있어서 주제를 뽑지 않는다(「기존의 작품」 같은 토막이 나온다).
-  if (lines.length > 60) return "";
-  for (const line of lines) {
-    if (!/^2\s*[.)]/.test(line)) continue;
-    const s = line.replace(/^2\s*[.)]\s*/, "").replace(/\[[^\]]*\]/g, "");
-    const m = /^(.*?)(?:을|를)\s/.exec(s);
-    if (!m) return "";
-    let t = m[1].replace(/^\d{4}\s*(학년도|년도|년)\s*/, "").trim();
-    for (let b = t.replace(GM_TAIL, "").trim(); b !== t; b = t.replace(GM_TAIL, "").trim()) t = b;
-    return t.length <= 20 ? t : "";
-  }
-  return "";
+const gmPrompt = (body, baseYear) => `다음은 학교에 온 공문 본문이다. 교사의 업무 수첩에 넣을 일정만 뽑아라.
+
+규칙
+- 날짜가 분명한 일정만 뽑는다. 교사가 그 날 해야 하는 일이거나 그 날 일어나는 일이다.
+- 다음은 일정이 아니다: 공문 번호 뒤 괄호의 발신 날짜(「중등교육과-21305(2026. 11. 16.)」), 근거 법령과 지침의 날짜, 붙임 목록, 이미 지난 일의 경위.
+- 이름은 공문을 읽지 않은 사람이 보고 무슨 일인지 알 수 있게 짓는다. 본문에 적힌 말로 짓고 없는 말을 지어내지 않는다. 「까지」, 「제출 바랍니다」 같은 토씨와 맺음말은 넣지 않는다. 40자 안쪽으로 한다.
+- 시각이나 장소가 적혀 있으면 이름 뒤 괄호에 넣는다. 보기: 감독관 회의 (07:10, 시험장별 감독관 회의실)
+- 기간이면 date 에 첫날, end 에 끝날을 적는다. 하루짜리면 end 는 빈 글자로 둔다.
+- 연도가 적혀 있지 않으면 3월부터 12월까지는 ${baseYear}년, 1월과 2월은 ${baseYear + 1}년으로 본다.
+- 날짜는 YYYY-MM-DD 꼴로 적는다.
+- JSON 배열 하나로만 답한다. 설명, 머리말, 코드 울타리를 붙이지 않는다.
+  [{"date":"2026-12-17","title":"졸업생 노트북 최종 불출 확인서 제출","end":""}]
+- 뽑을 일정이 없으면 [] 만 답한다.
+
+공문 본문
+"""
+${body}
+"""`;
+
+// 날짜 꼴과 달, 날을 같이 따진다. 2027-13-40 같은 것은 버린다
+function gmDate(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || "").trim());
+  if (!m) return "";
+  const mo = Number(m[2]), da = Number(m[3]);
+  if (mo < 1 || mo > 12 || da < 1 || da > 31) return "";
+  return m[0];
 }
-function parseGongmun(text, baseYear) {
-  const lines = String(text || "").split(/\r?\n/).map(s => s.replace(/\t/g, " ").trim());
-  const topic = gmTopic(lines);
+/* 받은 글에서 JSON 배열만 떼어 다듬는다. 코드 울타리, 앞뒤 말이 붙어 와도 읽고,
+   날짜가 아닌 줄과 이름이 빈 줄은 버린다. 기간이 거꾸로면 끝 날짜만 떼어 하루로 둔다. */
+function gmRows(reply, baseYear) {
+  const s = String(reply || "");
+  const a = s.indexOf("["), b = s.lastIndexOf("]");
+  if (a < 0 || b < a) throw new Error("공문을 읽었지만 일정 목록을 받지 못했습니다. 다시 눌러 주세요.");
+  let list;
+  try { list = JSON.parse(s.slice(a, b + 1)); }
+  catch { throw new Error("공문을 읽었지만 일정 목록을 받지 못했습니다. 다시 눌러 주세요."); }
+  if (!Array.isArray(list)) return [];
   const out = [], seen = new Set();
-  let head = "";                                                // 표 머리글에서 본 라벨(수령 기간 …)
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (!line) continue;
-    if (/-\s*\d{3,}\s*\(/.test(line)) continue;                  // 「중등교육과-21305(2026. 11. 16.)」 는 보낸 날이다
-    const m = GM_DATE.exec(line);
-    if (!m) { if (GM_LABEL.test(line)) head = gmName(line); continue; }
-    const mo = Number(m[2]), da = Number(m[3]);
-    if (mo < 1 || mo > 12 || da < 1 || da > 31) continue;
-    // 학년도는 3월에 시작한다. 연도가 없으면 1~2월만 다음 해로 본다.
-    const y = m[1] ? Number(m[1]) : (mo >= 3 ? baseYear : baseYear + 1);
-    const left = line.slice(0, m.index);
-    let rest = line.slice(m.index + m[0].length).replace(GM_WD, "");
-    let end = "";                                                // 기간이면 끝 날짜. 넣을 때 그 사이 평일마다 한 줄씩 들어간다
-    const m2 = /^\s*[~\-–—∼〜]\s*(?:(\d{4})\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})(?!\d)\s*일?\.?/.exec(rest);
-    if (m2) {
-      const emo = Number(m2[2]), eda = Number(m2[3]);
-      const ey = m2[1] ? Number(m2[1]) : (emo < mo ? y + 1 : y);  // 12월 ~ 1월처럼 해를 넘기면 다음 해다
-      end = `${ey}-${pad(emo)}-${pad(eda)}`;
-      rest = rest.slice(m2[0].length).replace(GM_WD, "");
-    }
-    const tm = /(\d{1,2}):(\d{2})/.exec(rest);
-    const time = tm ? `${pad(Number(tm[1]))}:${tm[2]}` : "";
-    if (tm) rest = rest.replace(tm[0], "");
-    // 바로 다음 줄의 장소는 메모처럼 이름에 붙인다(「감독관 회의 장소: …」)
-    const nx = lines[i + 1] || "";
-    const pm = GM_DATE.test(nx) ? null : /(?:장소|위치)\s*[::]\s*(.+)$/.exec(nx);
-    const place = pm ? pm[1].trim() : "";
-    // 「… :」 로 끝나거나 날짜 말로 끝나면 왼쪽이 라벨이다. 아니면 날짜 뒤 글을, 그것도 없으면 표 머리글을 쓴다
-    const labeled = /[::]\s*$/.test(left) || GM_LABEL.test(left);
-    let base = (labeled ? gmName(left) : "") || gmName(rest) || gmName(left) || head;
-    if (!base) continue;
-    if (end) base = base.replace(/\s*(기간|기한)$/, "").trim() || base;   // 기간은 날짜 칸 둘이 들고 있다
-    // 라벨만으로는 무슨 일인지 모르는 공문이 있다(「수령」). 주제의 낱말이 이름에 없으면 앞에 붙인다
-    if (topic && !topic.split(/\s+/).some(w => base.includes(w))) base = topic + " " + base;
-    const paren = [time, place].filter(Boolean).join(", ");
-    const title = (paren ? `${base} (${paren})` : base).slice(0, 80);
-    const date = `${y}-${pad(mo)}-${pad(da)}`;
+  for (const x of list) {
+    if (!x || typeof x !== "object") continue;
+    const date = gmDate(x.date);
+    const title = String(x.title || "").trim().replace(/\s+/g, " ").slice(0, 80);
+    if (!date || !title) continue;
+    let end = gmDate(x.end);
+    if (end && end <= date) end = "";
     const key = date + " " + title;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ date, title, end });
   }
   return out;
+}
+async function parseGongmun(text, baseYear) {
+  const body = String(text || "").trim().slice(0, GM_MAX_IN);
+  if (!body) return [];
+  let res;
+  try {
+    res = await fetch(GM_URL, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: GM_MODEL, max_tokens: 2000,
+        messages: [{ role: "user", content: gmPrompt(body, baseYear) }] }),
+    });
+  } catch {
+    throw new Error("인터넷에 닿지 못해 공문을 읽을 수 없습니다. 연결을 확인해 주세요.");
+  }
+  if (!res.ok) throw new Error(`공문을 읽지 못했습니다(${res.status}). 잠시 뒤 다시 눌러 주세요.`);
+  const data = await res.json().catch(() => null);
+  // 생각하는 모델은 첫 조각이 생각이라 글 조각만 모은다
+  const reply = ((data && data.content) || []).filter(c => c && c.type === "text").map(c => c.text).join("");
+  return gmRows(reply, baseYear);
 }
 
 function allDdays() {
@@ -3526,9 +3520,10 @@ function allDdays() {
 /* 설정 업무 탭: 계획 올리기(선생님 지시 2026-11-14). 엑셀, CSV 파일이나 붙여 넣은 글에서 날짜와 할 일을 찾아
    주간, 월간 계획에 넣는다. 양식은 날짜 | 내용. 같은 날 같은 글은 건너뛴다. 넣으면 구글 「교무수첩」 캘린더로도 간다. */
 let planPlan = null, planImpErr = "";
-function makePlanPlan(lines, from, parse = parseSchedule) {
+// 공문 뽑기는 중계소에 다녀오므로 기다린다. 표 꼴(parseSchedule)은 그 자리에서 끝난다
+async function makePlanPlan(lines, from, parse = parseSchedule) {
   const have = new Set(livePlans(plansOf()).map(p => p.d + " " + p.text));
-  const rows = parse(lines.join("\n"), state.year.current)
+  const rows = (await parse(lines.join("\n"), state.year.current))
     .map(x => ({ d: x.date, text: x.title, d2: x.end || "",
       dup: have.has(x.date + " " + x.title), off: have.has(x.date + " " + x.title) }));
   return { from, rows };
@@ -3542,8 +3537,10 @@ function planImportSec() {
     const f = fileIn.files && fileIn.files[0];
     if (!f) return;
     planImpErr = "";
+    const btn = $("planUp");
+    if (btn) { btn.disabled = true; btn.textContent = "읽는 중"; }
     try { planPlan = await planFromFile(f); }
-    catch (e) { planPlan = null; fail(e); return; }
+    catch (e) { planPlan = null; fail(e); if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = "파일 올리기"; } return; }
     renderSet();
   } });
   const ta = h("textarea", { id: "planText", "aria-label": "계획 붙여넣기" });
@@ -3559,13 +3556,17 @@ function planImportSec() {
   } });
   /* 「날짜 찾기」는 날짜와 내용이 한 줄에 있는 표(엑셀, 손으로 적은 목록), 「공문에서 찾기」는 에듀파인 등에서
      복사한 공문 본문이다. 뽑는 규칙만 다르고 넣는 길은 같다(선생님 지시 2026-12-05). */
-  const find = (gongmun) => {
+  const find = async (gongmun, btn) => {
     planImpErr = "";
-    planPlan = makePlanPlan(ta.value.split(/\r?\n/), gongmun ? "붙여 넣은 공문" : "붙여 넣은 글", gongmun ? parseGongmun : parseSchedule);
+    if (btn) { btn.disabled = true; btn.textContent = "읽는 중"; }
+    try {
+      planPlan = await makePlanPlan(ta.value.split(/\r?\n/), gongmun ? "붙여 넣은 공문" : "붙여 넣은 글", gongmun ? parseGongmun : parseSchedule);
+    } catch (e) { planPlan = null; fail(e); return; }
+    finally { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = gongmun ? "공문에서 찾기" : "날짜 찾기"; } }
     if (!planPlan.rows.length) {
       planPlan = null;
       fail(new Error(gongmun
-        ? "공문에서 일정을 찾지 못했습니다. 「가. 시험 일자: 2026. 11. 16.(금)」처럼 날짜가 적힌 줄이 있어야 합니다."
+        ? "공문에서 일정을 찾지 못했습니다. 날짜가 적힌 공문 본문을 붙여 넣어 주세요."
         : "날짜를 찾지 못했습니다. 11.20 교과협의회처럼 날짜와 내용이 한 줄에 있어야 합니다."));
       return;
     }
@@ -3584,8 +3585,8 @@ function planImportSec() {
     } }) : null,
     plan ? h("button", { class: "btn small secondary", type: "button", id: "planCancel", text: "취소", "aria-label": "계획 올리기 취소", onclick: () => { planPlan = null; renderSet(); } }) : null], [
     setBlock(["붙여넣기",
-      h("button", { class: "btn small secondary", type: "button", id: "planFind", text: "날짜 찾기", onclick: () => find(false) }),
-      h("button", { class: "btn small secondary", type: "button", id: "planGongmun", text: "공문에서 찾기", onclick: () => find(true) })], [ta]),
+      h("button", { class: "btn small secondary", type: "button", id: "planFind", text: "날짜 찾기", onclick: (e) => find(false, e.currentTarget) }),
+      h("button", { class: "btn small secondary", type: "button", id: "planGongmun", text: "공문에서 찾기", onclick: (e) => find(true, e.currentTarget) })], [ta]),
     preview], err);
 }
 
@@ -3608,9 +3609,9 @@ async function planFromFile(f) {
   }
   const asDoc = () => makePlanPlan(cells.split("\n"), f.name, parseGongmun);
   const asTable = () => makePlanPlan(table.split("\n"), f.name);
-  const first = doc ? asDoc() : asTable();
+  const first = doc ? await asDoc() : await asTable();
   if (first.rows.length) return first;
-  const again = doc ? asTable() : asDoc();
+  const again = doc ? await asTable() : await asDoc();
   if (again.rows.length) return again;
   throw new Error("파일에서 날짜를 찾지 못했습니다. 날짜 칸과 내용 칸이 있는 표이거나, 공문처럼 날짜가 적힌 줄이 있어야 합니다.");
 }
@@ -3664,8 +3665,11 @@ function openGongmun() {
   const fileIn = h("input", { type: "file", id: "gmFile", accept: ".xlsx,.xls,.csv,.hwpx,.hwp,.txt", hidden: true, onchange: async () => {
     const f = fileIn.files && fileIn.files[0];
     if (!f) return;
+    const btn = $("gmUp");
+    if (btn) { btn.disabled = true; btn.textContent = "읽는 중"; }
+    const undo = () => { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = "파일에서"; } };
     try { gmPlan = await planFromFile(f); gmErr = ""; openGongmun(); }
-    catch (e) { gmErr = (e && e.message) || "파일을 읽지 못했습니다."; err.textContent = gmErr; }
+    catch (e) { gmErr = (e && e.message) || "파일을 읽지 못했습니다."; err.textContent = gmErr; undo(); }
   } });
   const fileBtn = h("button", { class: "btn small secondary", type: "button", id: "gmUp", text: "파일에서",
     "aria-label": "엑셀, 한글 파일에서 찾기", onclick: () => { fileIn.value = ""; fileIn.click(); } });
@@ -3673,11 +3677,19 @@ function openGongmun() {
     gmPlan ? null : h("p", { class: "tip", text: "에듀파인 등에서 공문 본문을 복사해 붙여 넣고 찾기를 누르세요. 엑셀이나 한글 파일(.hwpx)이면 「파일에서」를 누르세요." }),
     gmPlan ? planPickView(gmPlan, openGongmun) : ta,
     fileIn);
-  const find = h("button", { class: "btn small", type: "button", id: "gmFind", text: "찾기", "aria-label": "공문에서 일정 찾기", onclick: () => {
-    const plan = makePlanPlan(gmText.split(/\r?\n/), "붙여 넣은 공문", parseGongmun);
+  /* 찾기는 중계소에 다녀오느라 몇 초 걸린다. 그동안 단추를 잠가 두 번 눌리지 않게 한다
+     (찾으면 창을 다시 그리므로 단추는 그때 새로 선다). */
+  const find = h("button", { class: "btn small", type: "button", id: "gmFind", text: "찾기", "aria-label": "공문에서 일정 찾기", onclick: async (e) => {
+    const btn = e.currentTarget;
+    const undo = () => { if (btn.isConnected) { btn.disabled = false; btn.textContent = "찾기"; } };
+    btn.disabled = true; btn.textContent = "읽는 중";
+    let plan;
+    try { plan = await makePlanPlan(gmText.split(/\r?\n/), "붙여 넣은 공문", parseGongmun); }
+    catch (ex) { gmErr = (ex && ex.message) || "공문을 읽지 못했습니다."; err.textContent = gmErr; undo(); return; }
     if (!plan.rows.length) {
-      gmErr = "공문에서 일정을 찾지 못했습니다. 「가. 시험 일자: 2026. 11. 16.(금)」처럼 날짜가 적힌 줄이 있어야 합니다.";
+      gmErr = "공문에서 일정을 찾지 못했습니다. 날짜가 적힌 공문 본문을 붙여 넣어 주세요.";
       err.textContent = gmErr;
+      undo();
       return;
     }
     gmPlan = plan; gmErr = "";

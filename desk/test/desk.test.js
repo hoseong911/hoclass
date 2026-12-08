@@ -1799,7 +1799,7 @@ function checkDailyWeek() {
   const eucKr = (t) => new Uint8Array(require("iconv-lite").encode(t, "euc-kr"));
   upload("명단.csv", eucKr(["학년,반,번호,이름", "3,9,1,담임하나", "3,9,2,새친구", "3,9,3,셋째", "3,1,1,남의반", ",,,", ""].join("\r\n")));
   await until(() => A.$("rsPlan"), "미리보기");
-  assert(planRows().some(t => t.includes("3학년 9반") && t.includes("3명") && t.includes("바꿈")), "3-9 세 명: " + planRows());
+  assert(planRows().some(t => t.includes("3학년 9반") && t.includes("3명") && t.includes("교체")), "3-9 세 명: " + planRows());
   assert(planRows().some(t => t.includes("3학년 1반") && t.includes("담임 반이 아닙니다")), "담임 반이 아니면 건너뛴다");
   assert(A.$("rsList").textContent.includes("2명"), "적용 전에는 그대로");
   A.$("rsApply").click();
