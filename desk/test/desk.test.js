@@ -1049,6 +1049,23 @@ function checkDailyWeek() {
     await until(() => A.$("attDate").textContent.includes("오늘") && !A.$("attToday"), "오늘로 돌아온다");
   }
   await until(() => A.attCell(1).textContent === "결석", "오늘 칸에 1번 결석(두 글자)");
+  /* 표 제목줄의 날짜를 누르면 그날 기록 목록이 아래에 뜨고, 줄마다 한 건씩 지운다(선생님 지시 2026-12-10) */
+  {
+    A.attCell(0).click();
+    await until(() => A.$("attEd"), "칸을 눌러 고르개를 연다");
+    const th = A.d.querySelector('#attMonth thead th[data-d="' + day + '"]');
+    assert(th, "제목줄 날짜 칸에 날짜가 붙어 있다");
+    th.click();
+    await until(() => !A.$("attEd") && A.d.querySelector("#attBelow .att-day-list"), "제목줄 날짜를 누르면 고르개를 닫고 그날 기록 목록");
+    const rows = () => [...A.d.querySelectorAll("#attBelow .att-day-list .att-ed-item")];
+    assert.strictEqual(rows().length, 2, "그날 기록 두 건: " + rows().map(li => li.textContent).join(" | "));
+    const gone = rows().find(li => li.textContent.includes("질병결석"));
+    assert(gone && gone.querySelector(".del"), "줄마다 지우기 단추: " + rows().map(li => li.textContent).join(" | "));
+    gone.querySelector(".del").click();
+    await until(() => rows().length === 1 && !A.attCell(1).textContent, "줄의 지우기로 그 한 건만 지운다(나머지는 남는다)");
+    await A.mark(1, "결석", "질병");                 // 뒤에 오는 시험이 쓰는 기록이라 되돌린다
+    await until(() => A.attCell(1).textContent === "결석", "지운 건을 다시 적는다");
+  }
   if (process.env.DUMP_CLASS) fs.writeFileSync(process.env.DUMP_CLASS + "_day.html", A.$("nb").outerHTML + A.$("pagebar").outerHTML);
   assert(!A.$("attMode"), "하루, 한 달 고르기 없이 한 화면");
   await until(() => A.$("attMonth") && A.$("attMonthCopy") && A.$("attBelow") && A.$("attCopy"), "한 달 표와 그 아래 적는 칸");

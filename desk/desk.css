@@ -1403,6 +1403,8 @@ table.att-month { border-collapse: separate; border-spacing: 0; font-size: 13px;
 .att-month th, .att-month td { border: 0; border-bottom: 1px solid var(--line); min-width: 30px; height: 36px; }
 .att-month thead th { background: var(--surface); border-bottom: 1.5px solid var(--ink); height: auto; padding: 6px 0; vertical-align: bottom; }
 .att-month thead th.day { line-height: 1.15; }
+.att-month thead th.day.click { cursor: pointer; }
+.att-month thead th.day.click:hover { filter: brightness(.95); }
 .att-month thead .dn { display: block; font-weight: 700; color: var(--ink); font-size: 13px; }
 .att-month thead .dw { display: block; font-size: 11px; color: var(--faint); font-weight: 500; }
 .att-month thead th.today .dn, .att-month thead th.today .dw { color: var(--accent); }

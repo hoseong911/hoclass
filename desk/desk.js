@@ -2927,6 +2927,12 @@ function openAttEdit(sid, day = attDate(), cls = picked(), entry = null, i = -1)
   attDraft = entry ? draftOf(entry, i) : blankDraft();
   renderNb();
 }
+/* 출결 한 건 지우기(고르개와 그날 목록이 같이 쓴다). 그 학생 것이 다 없어지면 자리도 뺀다. */
+function attDelEntry(A, sid, i) {
+  const marks = marksOf(A), cur = entriesOf(A.value, sid).filter((_, j) => j !== i);
+  if (cur.length) marks[sid] = cur; else delete marks[sid];
+  saveEnc(A);
+}
 function attEditor(st, A, day = attDate(), cls = picked()) {
   if (!attDraft) attDraft = blankDraft();
   const d = attDraft, marks = marksOf(A);
@@ -2953,10 +2959,9 @@ function attEditor(st, A, day = attDate(), cls = picked()) {
     saveEnc(A); renderNb();
   };
   const remove = (i) => {
-    const cur = entriesOf(A.value, st.id).filter((_, j) => j !== i);
-    if (cur.length) marks[st.id] = cur; else delete marks[st.id];
+    attDelEntry(A, st.id, i);
     if (d.i === i) attDraft = blankDraft(); else if (d.i > i) d.i -= 1;
-    saveEnc(A); renderNb();
+    renderNb();
   };
   const pickOne = (e, i) => { attDraft = d.i === i ? blankDraft() : draftOf(e, i); redraw(); };
   return h("section", { class: "att-ed", id: "attEd" },
@@ -3019,7 +3024,9 @@ function attDayList(list, A) {
   return h("div", { class: "att-day-list" },
     h("h4", { class: "att-side-hd", text: rows.length ? `기록 ${rows.length}건` : "전원 출석" }),
     rows.length ? h("ul", { class: "att-ed-list" }, ...rows.map(({ st, e, i }) => h("li", { class: "att-ed-item click " + e.k, onclick: () => openAttEdit(st.id, attDate(), picked(), e, i) },
-      h("b", { class: "who", text: who(st) }), h("span", { text: entryText(e) })))) : null);
+      h("b", { class: "who", text: who(st) }), h("span", { text: entryText(e) }),
+      h("button", { class: "del", type: "button", "aria-label": "이 기록 지우기", text: "×",
+        onclick: (ev) => { ev.stopPropagation(); attDelEntry(A, st.id, i); renderNb(); } })))) : null);
 }
 const monday = (iso) => parseDate(iso).getDay() === 1;
 /* 범례: 종류는 색, 사유는 모양. 칸 글자는 종류 두 글자 그대로다(선생님 지시 2026-11-16) */
@@ -3260,8 +3267,11 @@ function attMonthView() {
       undecided ? h("p", { class: "hint", text: "사유가 없는 옛 기록이 있습니다(점선 칸). 그날로 가서 지우고 사유를 골라 다시 적어 주세요." }) : null], "", "att-bar"),
     h("div", { class: "att-month-scroll" }, h("table", { class: "att-month", id: "attMonth" },
       h("thead", null, h("tr", null, h("th", { class: "who-n", text: "번호" }), h("th", { class: "who-nm", text: "이름" }),
-        ...days.map(d => { const off = attOff(d), wd = parseDate(d).getDay();
-          return h("th", { class: ["day", off ? "off" : "", dayTone(d), d === today ? "today" : "", d === pickD && d !== today ? "pick" : "", monday(d) ? "wk" : ""].filter(Boolean).join(" "), title: off || mdw(d) },
+        ...days.map(d => { const off = attOff(d), wd = parseDate(d).getDay(), past = d <= today;
+          return h("th", { "data-d": d, class: ["day", off ? "off" : "", dayTone(d), d === today ? "today" : "", d === pickD && d !== today ? "pick" : "", monday(d) ? "wk" : "", past ? "click" : ""].filter(Boolean).join(" "),
+            title: past ? mdw(d) + (off ? " " + off : "") + " 기록 보기" : off || mdw(d),
+            onclick: past ? () => { attPick = d === today ? "" : d; attYm = ym; attEdit = ""; attDraft = null; renderNb();
+              const s = document.getElementById("attBelow"); if (s && s.scrollIntoView) s.scrollIntoView({ block: "nearest" }); } : null },
             h("span", { class: "dn", text: String(+d.slice(8)) }), h("span", { class: "dw", text: "(" + WD[wd] + ")" })); }),
         h("th", { class: "fill" }), h("th", { class: "tot first days-k", text: "수업 일수" }),
         ...ATT_KINDS.map(k => h("th", { class: "tot", text: k })))),
