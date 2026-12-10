@@ -400,6 +400,9 @@ function checkAttOneScreen() {
   /* 재는 일은 표를 붙인 그 자리에서. 한 틱 뒤로 미루면 기본 줄 높이로 한 번 그려졌다 줄어들어 깜빡인다(선생님 지적 2026-12-10) */
   assert(js.includes("...attMonthView())]); fitAttRows(); }"),
     "renderNb 는 출결 표를 붙인 뒤 그 자리에서 fitAttRows 를 불러야 한다(미루면 표가 깜빡인다)");
+  /* 날짜 칸이 남은 폭을 꽉 채우면 반올림 몇 px 때문에 가로 띠가 생기고, 그 띠가 마지막 학생 줄을 덮는다(선생님 지적 2026-12-10) */
+  assert(js.includes("attFit.col > 28 && t.offsetWidth > sc.clientWidth"),
+    "fitAttRows 는 표가 상자보다 넓으면 날짜 칸을 1px 줄여야 한다(안 그러면 가로 띠가 마지막 줄을 덮는다)");
 }
 function checkHiddenRule() {
   const css = fs.readFileSync(path.join(DIR, "desk.css"), "utf8");

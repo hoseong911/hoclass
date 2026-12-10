@@ -3307,6 +3307,10 @@ function fitAttRows() {
   t.style.setProperty("--att-row", attFit.row + "px");
   if (attFit.col) {
     t.style.setProperty("--att-col", attFit.col + "px");
+    /* 날짜 칸을 남은 폭에 딱 맞추면 반올림 한두 px 때문에 표가 상자보다 넓어져 옆으로 굴리는 띠가 늘 생겼다.
+       그 띠가 높이를 17px 먹어 마지막 학생 줄이 잘린다(선생님 지적 2026-12-10). 넘치면 칸을 1px 줄인다.
+       28px 은 하한이라 그보다 좁히지 않는다(정말 안 들어가는 창에서는 옆으로 굴리는 게 맞다). */
+    if (attFit.col > 28 && t.offsetWidth > sc.clientWidth) { attFit.col -= 1; t.style.setProperty("--att-col", attFit.col + "px"); }
     t.classList.toggle("no-dw", attFit.col < 32);   // 칸이 좁으면 요일 "(토)"는 떼고 날짜만 보인다(선생님 지시 2026-11-25)
   }
   // 줄이 적으면 표 밑에 빈 띠와 테두리가 남았다 → 상자를 표 높이에 딱 맞춘다(선생님 지시 2026-11-25)
