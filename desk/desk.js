@@ -2891,7 +2891,8 @@ function renderNb() {
     return;
   }
   // 담임 출결은 반 이름 제목 없이 달 줄부터, 표와 아래 칸이 한 화면에 든다(선생님 지시 2026-11-16)
-  if (tab === "att") wrap(nb.key === "lesson" ? lessonAttView() : [h("div", { class: "lt-main att-one" }, ...attMonthView())]);
+  // 붙이자마자 그 자리에서 잰다. 한 틱 뒤에 재면 표가 기본 줄 높이로 한 번 그려졌다 줄어들어 깜빡인다.
+  if (tab === "att") { wrap(nb.key === "lesson" ? lessonAttView() : [h("div", { class: "lt-main att-one" }, ...attMonthView())]); fitAttRows(); }
   else if (tab === "col") wrap(collectView());
   else if (tab === "ann") wrap(noticeView());
   else if (tab === "student" && nb.key === "lesson") wrap([lessonStudentPage()]);

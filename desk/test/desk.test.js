@@ -397,6 +397,9 @@ function checkAttOneScreen() {
   /* 줄 높이와 열 너비를 렌더마다 다시 재면, 아래 칸에서 무엇이 열리고 닫힐 때마다 표 전체가 흔들린다(선생님 지적 2026-11-26) */
   assert(/key !== attFit.key/.test(js),
     "fitAttRows 는 창 크기, 학생 수, 날 수가 바뀔 때만 다시 재야 한다(아래 칸 높이에 따라 다시 재면 화면이 흔들린다)");
+  /* 재는 일은 표를 붙인 그 자리에서. 한 틱 뒤로 미루면 기본 줄 높이로 한 번 그려졌다 줄어들어 깜빡인다(선생님 지적 2026-12-10) */
+  assert(js.includes("...attMonthView())]); fitAttRows(); }"),
+    "renderNb 는 출결 표를 붙인 뒤 그 자리에서 fitAttRows 를 불러야 한다(미루면 표가 깜빡인다)");
 }
 function checkHiddenRule() {
   const css = fs.readFileSync(path.join(DIR, "desk.css"), "utf8");
