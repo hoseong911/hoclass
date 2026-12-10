@@ -3213,7 +3213,8 @@ function attMonthView() {
       return h("td", { "data-d": d, class: [k ? "m " + k : "", k && es[0].r ? "r-" + es[0].r : "", es.some(e => !e.r) ? "undecided" : "", off ? "off" : "", d === today ? "today" : "", d === pickD && d !== today ? "pick" : "", monday(d) ? "wk" : ""].filter(Boolean).join(" "),
         title: `${mdw(d)} ${es.length ? es.map(e => entryText(e)).join(", ") : off || (d > today ? "" : "출석")}`,
         text: es.map(e => e.k).join(" "),
-        onclick: d > today ? null : () => { attPick = d === today ? "" : d; attYm = ym; attDraft = null;
+        // 이미 적힌 칸은 그 건을 고르개에 올려 「저장」(고치기)으로, 빈 칸은 「추가」로 연다(선생님 지시 2026-12-10)
+        onclick: d > today ? null : () => { attPick = d === today ? "" : d; attYm = ym; attDraft = es.length ? draftOf(es[0], 0) : null;
           attEdit = attEditKey(st.id, d, cls); renderNb(); const s = document.getElementById("attBelow"); if (s && s.scrollIntoView) s.scrollIntoView({ block: "nearest" }); } });
     });
     const nm = shownName(st);

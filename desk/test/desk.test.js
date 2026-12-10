@@ -244,6 +244,8 @@ function device(ls = {}) {        // ls: 이 기기 브라우저에 미리 있�
     mark: async (i, k, r, ps = [], memo = "", day = todayKey()) => {
       [...d.querySelectorAll("#attMonth tbody tr")][i].querySelector('td[data-d="' + day + '"]').click();
       await until(() => $("attEd"), "출결 고르개");
+      // 이미 적힌 칸은 그 건을 고치기로 열린다. 새로 한 건 더할 때는 그 줄을 다시 눌러 추가로 돌린다.
+      if (d.querySelector("#attEd .att-ed-item.fixing")) d.querySelector("#attEd .att-ed-item.fixing").click();
       d.querySelector('#attEd .att-k [data-v="' + k + '"]').click();
       d.querySelector('#attEd .att-r [data-v="' + r + '"]').click();
       for (const p of ps) d.querySelector('#attEd .att-p [data-v="' + p + '"]').click();
@@ -991,6 +993,8 @@ function checkDailyWeek() {
   await until(() => A.attCell(0).textContent === "결과 조퇴", "칸에 종류 글자가 띄어 붙는다: " + A.attCell(0).textContent);
   A.attCell(0).click();
   await until(() => A.$("attEd"), "고르개를 다시 연다");
+  A.d.querySelector("#attEd .att-ed-item.fixing").click();   // 적힌 칸은 고치기로 열린다. 여기서는 새로 적는 쪽을 본다.
+  await until(() => A.$("attAdd").getAttribute("aria-label") === "출결 추가", "새로 적기로 돌린다");
   A.d.querySelector('#attEd .att-k [data-v="결과"]').click(); A.d.querySelector('#attEd .att-p [data-v="5"]').click();
   if (process.env.DUMP_CLASS) { for (const i of A.d.querySelectorAll("#nb input")) i.setAttribute("value", i.value); fs.writeFileSync(process.env.DUMP_CLASS + "_ed.html", A.$("nb").outerHTML + A.$("pagebar").outerHTML); }
   /* 종류를 바꿔도 고르개 줄 수는 넷 그대로다(줄이 생기고 사라지면 한 달 표가 다시 맞춰져 화면이 흔들렸다, 2026-11-26) */
@@ -1029,13 +1033,15 @@ function checkDailyWeek() {
   A.$("attMemo").value = "병원 진료"; A.$("attMemo").dispatchEvent(new A.w.Event("input", { bubbles: true }));
   A.$("attAdd").click();
   await until(() => !A.$("attEd") && A.attCell(0).textContent === "조퇴", "고쳐도 한 건 그대로(더하지 않는다)");
+  /* 이미 적힌 칸을 누르면 그 건이 고르개에 올라와 고치기로 열린다(선생님 지시 2026-12-10) */
   A.attCell(0).click();
-  await until(() => A.$("attEd"), "고르개 다시");
+  await until(() => A.$("attEd") && A.$("attEd").querySelector(".att-ed-item.fixing"), "적힌 칸은 그 건을 고치기로 연다");
+  assert.strictEqual(A.$("attAdd").getAttribute("aria-label"), "출결 고치기", "칸을 눌러도 단추가 고치기가 된다");
   assert(A.$("attEd").textContent.includes("질병조퇴(6교시부터, 병원 진료)"), "메모가 바뀌었다: " + A.$("attEd").textContent);
   A.d.querySelector("#attEd .att-ed-item").click();
-  await until(() => A.$("attEd").querySelector(".att-ed-item.fixing"), "고르개 안의 줄을 눌러도 고친다");
-  A.d.querySelector("#attEd .att-ed-item").click();
   await until(() => !A.$("attEd").querySelector(".att-ed-item.fixing") && A.$("attAdd").getAttribute("aria-label") === "출결 추가", "같은 줄을 다시 누르면 새로 적기로 돌아간다");
+  A.d.querySelector("#attEd .att-ed-item").click();
+  await until(() => A.$("attEd").querySelector(".att-ed-item.fixing"), "고르개 안의 줄을 눌러도 고친다");
   A.btn("#attEd", "닫기").click();
   await until(() => !A.$("attEd"), "닫는다");
   await wait(900);
