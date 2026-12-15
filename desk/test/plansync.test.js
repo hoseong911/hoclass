@@ -12,15 +12,24 @@ const ev = (gid, d, text, updated, extra = {}) => ({ gid, d, t: "", dur: 0, text
   const timed = M.fromEvent({ id: "b", summary: "학부모 상담", start: { dateTime: "2026-11-20T15:30:00+09:00" }, end: { dateTime: "2026-11-20T16:00:00+09:00" }, updated: "x" });
   assert.strictEqual(timed.t, "15:30"); assert.strictEqual(timed.dur, 30);
   const b1 = M.toEvent({ d: "2026-11-30", text: "보고", done: true });
-  assert.deepStrictEqual(b1, { summary: "✓ 보고", start: { date: "2026-11-30" }, end: { date: "2026-12-01" } });
+  assert.deepStrictEqual(b1, { summary: "보고", colorId: "8", extendedProperties: { private: { done: "1" } },
+    start: { date: "2026-11-30" }, end: { date: "2026-12-01" } }, "다 했어도 제목에 표시를 넣지 않는다. 숨은 칸과 회색으로만");
   // 여러 날 걸친 종일 일정: 구글은 끝날을 하루 뒤로 적는다(12.14~12.18 이면 end 는 12.19)
   const span = M.toEvent({ d: "2026-12-14", d2: "2026-12-18", text: "보람상 표창 수령", done: false });
-  assert.deepStrictEqual(span, { summary: "보람상 표창 수령", start: { date: "2026-12-14" }, end: { date: "2026-12-19" } });
+  assert.deepStrictEqual(span, { summary: "보람상 표창 수령", colorId: null, extendedProperties: { private: { done: "0" } },
+    start: { date: "2026-12-14" }, end: { date: "2026-12-19" } }, "안 한 것은 색을 비워 캘린더 기본색으로 되돌린다");
   const back = M.fromEvent({ id: "c", summary: "보람상 표창 수령", start: { date: "2026-12-14" }, end: { date: "2026-12-19" }, updated: "2026-12-05T00:00:00Z" });
   assert.strictEqual(back.d, "2026-12-14"); assert.strictEqual(back.d2, "2026-12-18");
   assert.strictEqual("d2" in all, false, "하루짜리에는 끝 날짜가 붙지 않는다");
   const b2 = M.toEvent({ d: "2026-11-20", t: "23:30", dur: 60, text: "늦게", done: false });
   assert.strictEqual(b2.start.dateTime, "2026-11-20T23:30:00+09:00"); assert.strictEqual(b2.end.dateTime, "2026-11-21T00:30:00+09:00");
+  /* 다 했음은 숨은 칸으로 읽는다(선생님 지시 2026-12-15: 폰에 체크 글자가 보이지 않게) */
+  const ext = (done) => ({ id: "h", summary: "숨은 칸", start: { date: "2026-11-20" }, end: { date: "2026-11-21" },
+    extendedProperties: { private: { done } }, updated: "2026-11-14T00:00:00Z" });
+  assert.strictEqual(M.fromEvent(ext("1")).done, true, "숨은 칸이 1 이면 다 함");
+  assert.strictEqual(M.fromEvent(ext("0")).done, false, "숨은 칸이 0 이면 안 함");
+  assert.strictEqual("mark" in M.fromEvent(ext("0")), false, "제목이 깨끗하면 다시 쓸 일이 없다");
+  assert.strictEqual(all.mark, true, "제목에 옛 체크 글자가 남아 있으면 다시 쓰라고 알린다");
 }
 // 새 계획은 구글로, 구글에만 있는 일정은 여기로
 {
@@ -92,5 +101,18 @@ const ev = (gid, d, text, updated, extra = {}) => ({ gid, d, t: "", dur: 0, text
   assert.strictEqual(r.plans.length, 2, "새 캘린더가 비어 있어도 계획은 남는다");
   assert.deepStrictEqual(r.ops.map(o => o.op).sort(), ["insert", "insert"], "둘 다 새로 올린다");
   assert.strictEqual(before[0].gid, "ga", "넘긴 목록을 고치지 않는다");
+}
+/* 옛 일정에 남은 체크 글자는 한 번 쓸어서 뗀다 */
+{
+  const p0 = { id: "p1", d: "2026-11-20", text: "교과협의회", done: true, gid: "g1", gat: 500, at: 10, sat: 10 };
+  // 양쪽 다 그대로인데도 제목에 ✓ 가 남아 있으면 다시 쓴다
+  let r = M.mergePlans([p0], [ev("g1", "2026-11-20", "교과협의회", 500, { done: true, mark: true })], W);
+  assert.deepStrictEqual(r.ops, [{ op: "patch", id: "p1" }], "고친 것이 없어도 옛 체크 글자는 떼러 간다");
+  r = M.mergePlans([p0], [ev("g1", "2026-11-20", "교과협의회", 500, { done: true })], W);
+  assert.deepStrictEqual(r.ops, [], "깨끗한 제목은 건드리지 않는다");
+  // 구글에서 새로 온 일정에 ✓ 가 있어도 뗀다
+  r = M.mergePlans([], [ev("g9", "2026-11-25", "보고", 900, { done: true, mark: true })], W);
+  assert.deepStrictEqual(r.ops, [{ op: "patch", id: "g_g9" }], "새로 받은 일정도 떼러 간다");
+  assert.strictEqual(r.plans[0].done, true, "다 함은 그대로 받는다");
 }
 console.log("계획 맞추기 셈 통과");

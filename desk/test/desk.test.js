@@ -1389,6 +1389,32 @@ function checkDailyWeek() {
   await until(() => monCol().textContent.includes("할 일로도 넣은 계획"), "계획 칸에 들어간다");
   await until(() => [...A.d.querySelectorAll("#todoQuad .q-cell")][3].textContent.includes("할 일로도 넣은 계획"), "칸을 안 고른 계획은 일반 여유 칸에도 보인다");
 
+  /* 글에 시각을 같이 적으면 종일이 아니라 그 시각 일정이 된다(선생님 지시 2026-12-15) */
+  {
+    const put = (v) => {
+      monCol().click();
+      return until(() => A.$("plan_" + mon), "주간 칸에 적는 줄").then(() => {
+        A.fill("plan_" + mon, v);
+        A.$("plan_" + mon).closest("form").dispatchEvent(new A.w.Event("submit", { bubbles: true, cancelable: true }));
+      });
+    };
+    await put("14:00 교과협의회");
+    await until(() => monCol().textContent.includes("14:00 교과협의회"), "시각을 떼어 앞에 붙여 보여 준다");
+    await put("오후 3시 학부모 상담");
+    await until(() => monCol().textContent.includes("15:00 학부모 상담"), "오후 3시는 15:00 으로 읽는다");
+    await put("3-6 수행평가 채점");
+    await until(() => monCol().textContent.includes("3-6 수행평가 채점"), "반 이름은 시각이 아니다");
+    assert(!monCol().textContent.includes("03:00 -6"), "빼기가 든 반 이름을 시각으로 읽지 않는다");
+    // 고치기 칸은 시각까지 보여 주고, 시각을 지우면 종일로 돌아간다
+    const tx = () => [...monCol().querySelectorAll(".todo-text")].find(x => x.textContent.includes("14:00"));
+    tx().click();
+    const fin = () => monCol().querySelector(".fix-in");
+    await until(() => fin() && fin().value === "14:00 교과협의회", "고치기 칸에 시각이 같이 들어온다");
+    fin().value = "교과협의회"; fin().dispatchEvent(new A.w.Event("input", { bubbles: true }));
+    fin().dispatchEvent(new A.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await until(() => { const t = monCol().textContent; return t.includes("교과협의회") && !t.includes("14:00"); }, "시각을 지우면 종일로 돌아간다");
+  }
+
   /* ---------- 대시보드 주간 계획 위젯(선생님 지시 2026-11-17): 일~토, 일과 토는 좁게, 가로로 길게 ---------- */
   {
     const days = [...A.d.querySelectorAll("#wplan .wp-day")];
