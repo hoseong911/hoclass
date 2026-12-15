@@ -1,7 +1,7 @@
 // 계획 <-> 구글 「교무수첩」 캘린더 맞추기 셈 시험 (cd desk && npm test)
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const src = fs.readFileSync(path.join(__dirname, "..", "plansync.js"), "utf8").replace(/^export /gm, "");
-const M = new Function(src + "; return { fromEvent, toEvent, mergePlans, reconcile, livePlans, unsent, addDaysUtc };")();
+const M = new Function(src + "; return { fromEvent, toEvent, mergePlans, reconcile, livePlans, unsent, addDaysUtc, detachAll };")();
 const W = { now: 5000, from: "2026-09-01", to: "2027-12-31" };
 const ev = (gid, d, text, updated, extra = {}) => ({ gid, d, t: "", dur: 0, text, done: false, updated, ...extra });
 
@@ -74,5 +74,23 @@ const ev = (gid, d, text, updated, extra = {}) => ({ gid, d, t: "", dur: 0, text
   assert(out.find(p => p.id === "c"), "그 사이 새로 적은 것");
   assert(out.find(p => p.id === "g_x"), "구글에서 새로 온 것");
   assert.strictEqual(M.unsent(out), 2, "보낼 것: 고친 a, 새 c");
+}
+/* 주고받을 캘린더를 바꾸면 맞춘 자취를 걷는다. 안 걷으면 새 캘린더에 그 일정이 없어 계획이 지워진다 */
+{
+  const before = [
+    { id: "a", d: "2026-11-20", text: "올린 것", gid: "ga", gat: 500, at: 10, sat: 10 },
+    { id: "b", d: "2026-11-21", text: "아직 안 올린 것", at: 20 },
+    { id: "c", d: "2026-11-22", text: "지울 것", gid: "gc", del: true, at: 30 },
+  ];
+  const out = M.detachAll(before, 7000);
+  assert.strictEqual(out.length, 2, "지울 표시를 단 것은 옛 캘린더 일이라 걷는다");
+  for (const q of out) assert(!q.gid && !q.gat && !q.sat, "구글 자취를 다 걷는다: " + q.id);
+  assert.strictEqual(out.find(q => q.id === "a").text, "올린 것", "글과 날짜는 그대로다");
+  assert.strictEqual(M.unsent(out), 2, "전부 새 캘린더로 다시 올라간다");
+  // 걷은 뒤에는 새 캘린더가 비어 있어도 계획이 지워지지 않는다
+  const r = M.mergePlans(out, [], W);
+  assert.strictEqual(r.plans.length, 2, "새 캘린더가 비어 있어도 계획은 남는다");
+  assert.deepStrictEqual(r.ops.map(o => o.op).sort(), ["insert", "insert"], "둘 다 새로 올린다");
+  assert.strictEqual(before[0].gid, "ga", "넘긴 목록을 고치지 않는다");
 }
 console.log("계획 맞추기 셈 통과");

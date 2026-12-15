@@ -1,8 +1,10 @@
 
 const KEY = "desk-gcal-token";
 import { fromEvent, toEvent } from "./plansync.js";
-// 읽기(내 다른 캘린더 보기) + 이 앱이 만든 캘린더만 쓰기(「교무수첩」 캘린더). 다른 캘린더는 고칠 수 없다.
-const SCOPES = ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/calendar.app.created"];
+// 읽기(내 캘린더 보기) + 내 캘린더의 일정 쓰기(선생님이 고른 캘린더에 계획을 올린다) + 이 앱이 캘린더 만들기.
+// calendar.events 가 없으면 선생님이 손수 만든 캘린더에는 403 으로 막힌다.
+const SCOPES = ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/calendar.events",
+  "https://www.googleapis.com/auth/calendar.app.created"];
 const BASE = "https://www.googleapis.com/calendar/v3";
 export const CAL_NAME = "교무수첩";
 export const CONSOLE_URL = "https://console.firebase.google.com/project/ho0911seong-56638/authentication/providers";
@@ -30,7 +32,7 @@ export function why(e) {
   if (/popup-closed-by-user|cancelled-popup-request/.test(c)) return { step: 0, msg: "연결을 취소했습니다." };
   if (/credential-already-in-use|account-exists/.test(c)) return { step: 0, msg: "그 구글 계정이 다른 곳에 이미 이어져 있습니다." };
   if (/calendar.*not been used|accessNotConfigured|SERVICE_DISABLED/i.test(c)) return { step: 3, msg: "구글 클라우드에서 Calendar API 가 꺼져 있습니다. 켜고 1~2분 뒤에 다시 해 주세요." };
-  if (/insufficient|insufficientPermissions|403/.test(c)) return { step: 3, msg: "캘린더 권한이 모자랍니다. 다시 연결해서 캘린더 보기와 「교무수첩」 캘린더 만들기를 허용해 주세요." };
+  if (/insufficient|insufficientPermissions|403/.test(c)) return { step: 3, msg: "캘린더에 쓸 권한이 모자랍니다. 다시 연결해서 일정 쓰기를 허용해 주세요." };
   if (/401|invalid_token|Invalid Credentials/i.test(c)) return { step: 0, msg: "연결이 만료됐습니다. 다시 연결해 주세요." };
   return { step: 0, msg: "구글 캘린더에 이어 붙이지 못했습니다. " + (c || "까닭을 모르겠습니다") };
 }
@@ -137,10 +139,13 @@ export async function insertEv(token, cal, p) { const j = await call(token, "POS
 export async function patchEv(token, cal, gid, p) { const j = await call(token, "PATCH", BASE + "/calendars/" + enc(cal) + "/events/" + enc(gid), toEvent(p)); return { updated: Date.parse(j.updated) || Date.now() }; }
 export async function deleteEv(token, cal, gid) { await call(token, "DELETE", BASE + "/calendars/" + enc(cal) + "/events/" + enc(gid)); }
 
-/* 가져올 캘린더 고르기(선생님 지시 2026-11-14): 내 계정의 캘린더 목록. 「교무수첩」 캘린더는 계획으로 따로 주고받으니 뺀다. */
-export async function listCalendars(token, skipId) {
+/* 내 계정의 캘린더 목록. 거르는 것은 부르는 쪽이 한다(가져올 캘린더와 주고받을 캘린더가 기준이 다르다).
+   role 이 owner 나 writer 인 것에만 계획을 올릴 수 있다. */
+export async function listCalendars(token) {
   const j = await call(token, "GET", BASE + "/users/me/calendarList?maxResults=250");
-  return (j.items || []).filter(c => !c.deleted && c.id !== skipId && c.summary !== CAL_NAME)
-    .map(c => ({ id: c.id, name: String(c.summaryOverride || c.summary || c.id), color: c.backgroundColor || "", primary: !!c.primary }))
+  return (j.items || []).filter(c => !c.deleted)
+    .map(c => ({ id: c.id, name: String(c.summaryOverride || c.summary || c.id), color: c.backgroundColor || "",
+      primary: !!c.primary, role: String(c.accessRole || "") }))
     .sort((a, b) => (b.primary - a.primary) || a.name.localeCompare(b.name, "ko"));
 }
+export const canWriteCal = (c) => c.role === "owner" || c.role === "writer";

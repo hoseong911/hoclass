@@ -1,7 +1,7 @@
 import { FB } from "./fb-desk.js";
 import * as GCal from "./gcal.js";
 import * as Neis from "./neis.js";
-import { mergePlans, reconcile, livePlans, unsent } from "./plansync.js";
+import { mergePlans, reconcile, livePlans, unsent, detachAll } from "./plansync.js";
 import { icon as svgIc, resolveIcon } from "../shared/icons.js";
 import { hwpxText } from "../shared/hwpx-text.js";
 import { WIDGETS, widgetDef, DEFAULT_GRID, DEFAULT_PAGES, MAX_PAGES, GRID_MIN, GRID_MAX,
@@ -891,7 +891,7 @@ async function loadGcalCals() {
   const keep = GCal.savedToken();
   if (!keep || gcalCalsBusy) return;
   gcalCalsBusy = true; gcalCalsErr = "";
-  try { gcalCals = await GCal.listCalendars(keep.token, state.gcalCal || ""); }
+  try { gcalCals = await GCal.listCalendars(keep.token); }
   catch (e) { gcalCalsErr = GCal.why(e).msg; }
   finally { gcalCalsBusy = false; if (setOpen) renderSet(); }
 }
@@ -899,11 +899,12 @@ function gcalPickBlock() {
   if (!GCal.savedToken()) return setBlock("가져올 캘린더", [h("p", { class: "set-state", text: "연결하면 고를 수 있습니다." })]);
   if (!gcalCals && !gcalCalsBusy && !gcalCalsErr) loadGcalCals();
   if (!gcalCals) return setBlock("가져올 캘린더", [h("p", { class: "set-state", text: gcalCalsErr || "캘린더 목록을 받는 중입니다." })]);
+  const cals = gcalCals.filter(c => c.id !== (state.gcalCal || ""));   // 주고받을 캘린더는 계획으로 보이므로 뺀다
   const picked = gcalPicked();
   // 기본 캘린더는 id 가 메일 주소지만 고른 적이 없으면 "primary" 로 적혀 있다. 둘 다 같은 것으로 본다.
   const on = (c) => picked.includes(c.id) || (c.primary && picked.includes("primary"));
   const toggle = (c) => {
-    const next = gcalCals.filter(x => x.id === c.id ? !on(x) : on(x)).map(x => x.id);
+    const next = cals.filter(x => x.id === c.id ? !on(x) : on(x)).map(x => x.id);
     state.gcalPick = next;
     save(true);
     gcalMonths.clear();
@@ -911,9 +912,35 @@ function gcalPickBlock() {
     renderSet();
   };
   return setBlock(["가져올 캘린더", h("button", { class: "text-btn", type: "button", id: "gcalCalsReload", text: "목록 새로 받기", onclick: () => { gcalCals = null; loadGcalCals(); } })], [
-    h("div", { class: "gcal-picks", id: "gcalPicks" }, ...gcalCals.map(c => {
+    h("div", { class: "gcal-picks", id: "gcalPicks" }, ...cals.map(c => {
       const box = h("input", { type: "checkbox", "data-cal": c.id, checked: on(c) ? true : null, onchange: () => toggle(c) });
       return h("label", { class: "gcal-pick" + (on(c) ? " on" : "") }, box,
+        h("span", { class: "gcal-dot", style: c.color ? "background:" + c.color : null }),
+        h("span", { class: "nm", text: c.name }), c.primary ? h("span", { class: "sz", text: "기본" }) : null);
+    })),
+  ]);
+}
+/* 계획을 주고받을 캘린더(선생님 지시 2026-12-15). 고른 적이 없으면 수첩이 「교무수첩」 캘린더를 찾거나 만들어 쓴다.
+   바꾸면 전에 맞춘 자취를 걷고 계획을 전부 새 캘린더로 다시 올린다(옛 캘린더 것은 지우지 않는다). */
+function planCalBlock() {
+  const head = ["계획을 주고받을 캘린더", ...planStatus("set")];
+  const W = docs.works;
+  if (!(W && W.ready && keyStateNow() === "open")) return setBlock("계획을 주고받을 캘린더", [h("p", { class: "set-state", text: "교무수첩을 열면 주고받습니다." })]);
+  if (!gcalCals) return setBlock(head, [h("p", { class: "set-state", text: gcalCalsErr || "캘린더 목록을 받는 중입니다." })]);
+  const mine = gcalCals.filter(GCal.canWriteCal);
+  if (!mine.length) return setBlock(head, [h("p", { class: "set-state", text: "계획을 올릴 수 있는 캘린더가 없습니다." })]);
+  const cur = state.gcalCal || "";
+  return setBlock(head, [
+    h("div", { class: "gcal-picks", id: "planCalPicks" }, ...mine.map(c => {
+      const on = c.id === cur;
+      const box = h("input", { type: "radio", name: "planCal", "data-cal": c.id, checked: on ? true : null, onchange: () => {
+        if (c.id === cur) return;
+        state.gcalCal = c.id; save(true);
+        planEdit(() => { W.value.plan = detachAll(plansOf(), Date.now()); });
+        gcalMonths.clear(); gcalLoad().then(() => { renderGcal(); renderNb(); });
+        renderSet();
+      } });
+      return h("label", { class: "gcal-pick" + (on ? " on" : "") }, box,
         h("span", { class: "gcal-dot", style: c.color ? "background:" + c.color : null }),
         h("span", { class: "nm", text: c.name }), c.primary ? h("span", { class: "sz", text: "기본" }) : null);
     })),
@@ -924,15 +951,12 @@ function gcalSection() {
   const linked = !!GCal.savedToken(), n = gcalDays.reduce((a, d) => a + d.items.length, 0);
   const note = h("p", { class: "set-state", id: "gcalSetNote", text: !signedIn ? "로그인하면 쓸 수 있습니다."
     : gcalErr || (linked ? `연결되어 있습니다. 앞으로 3주 일정 ${n}건이 위젯과 주간 계획에 보입니다.` : "연결하면 위젯과 주간 계획에 내 일정이 보입니다.") });
-  const W = docs.works, ready = W && W.ready && keyStateNow() === "open";
   return setSec(["구글 캘린더", signedIn ? h("button", { class: "btn small secondary", type: "button", id: "gcalSet",
       text: gcalBusy ? "연결 중…" : linked ? "새로 받기" : "연결", disabled: gcalBusy, onclick: async () => {
         if (linked) { await gcalLoad(); renderGcal(); gcalMonths.clear(); planSync(); } else await gcalConnect();
         renderSet();
       } }) : null, note], [
-    signedIn ? gcalPickBlock() : null, signedIn ? setBlock(["「교무수첩」 캘린더", ...(ready ? planStatus("set") : [h("p", { class: "set-state", text: "교무수첩을 열면 주고받습니다." })])], [
-      h("p", { class: "set-state", text: "구글에 「교무수첩」 캘린더를 따로 만들어 주간, 월간 계획과 양쪽으로 주고받습니다." }),
-    ]) : null]);
+    signedIn ? gcalPickBlock() : null, signedIn ? planCalBlock() : null]);
 }
 function renderGcal() {
   if (booted) renderWeekPlan();
@@ -4761,7 +4785,7 @@ function mondayIso(d) {
   return isoOf(t);
 }
 const addDaysIso = (iso, n) => { const d = parseDate(iso); d.setDate(d.getDate() + n); return isoOf(d); };
-/* ---------- 계획: 주간, 월간이 같은 계획(docs.works.plan)을 본다. 구글 「교무수첩」 캘린더와 양쪽으로 주고받는다 ---------- */
+/* ---------- 계획: 주간, 월간이 같은 계획(docs.works.plan)을 본다. 설정에서 고른 구글 캘린더와 양쪽으로 주고받는다 ---------- */
 const plansOf = () => { const W = docs.works; if (!Array.isArray(W.value.plan)) W.value.plan = []; return W.value.plan; };
 // 고치면 at 을 찍는다. 구글로 보낼지는 at 과 마지막으로 맞춘 때(sat)를 견줘 plansync.js 가 정한다.
 function planEdit(fn) { fn(); saveEnc(docs.works); renderNb(); renderTodos(); planSyncSoon(); }

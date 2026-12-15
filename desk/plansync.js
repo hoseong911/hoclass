@@ -1,4 +1,4 @@
-// 교무수첩 계획 <-> 구글 「교무수첩」 캘린더 주고받기(선생님 지시 2026-11-14: 양쪽 다 오가야 한다).
+// 교무수첩 계획 <-> 구글 캘린더 주고받기(선생님 지시 2026-11-14: 양쪽 다 오가야 한다). 어느 캘린더인지는 설정에서 고른다.
 // 화면도 네트워크도 모르는 셈만 둔다. 시험은 test/plansync.test.js.
 //
 // 계획 한 건: { id, d: "YYYY-MM-DD", d2?: 여러 날 걸치면 끝 날짜, text, done, t?: "HH:MM", dur?: 분,
@@ -96,6 +96,19 @@ export function reconcile(live, done, startedAt) {
     out.push(m);
   }
   for (const m of byId.values()) out.push(m);                    // 구글에서 새로 온 것
+  return out;
+}
+
+/* 주고받을 캘린더를 바꾸면 전에 맞춘 자취(gid)를 걷는다. 안 걷으면 새 캘린더에 그 일정이 없어
+   「구글에서 지웠다」로 보고 계획을 지워 버린다. 걷고 나면 전부 새것이라 새 캘린더로 다시 올라간다. */
+export function detachAll(plans, now) {
+  const out = [];
+  for (const p of plans || []) {
+    if (p.del) continue;                       // 옛 캘린더에서 지울 일이었다. 캘린더를 떠나니 그냥 걷는다
+    const q = { ...p, at: now };
+    delete q.gid; delete q.gat; delete q.sat;
+    out.push(q);
+  }
   return out;
 }
 
