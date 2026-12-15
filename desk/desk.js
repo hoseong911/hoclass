@@ -4765,7 +4765,7 @@ const addDaysIso = (iso, n) => { const d = parseDate(iso); d.setDate(d.getDate()
 const plansOf = () => { const W = docs.works; if (!Array.isArray(W.value.plan)) W.value.plan = []; return W.value.plan; };
 // 고치면 at 을 찍는다. 구글로 보낼지는 at 과 마지막으로 맞춘 때(sat)를 견줘 plansync.js 가 정한다.
 function planEdit(fn) { fn(); saveEnc(docs.works); renderNb(); renderTodos(); planSyncSoon(); }
-const planAdd = (d, text, q) => planEdit(() => plansOf().push({ id: uid(), d, text: text.slice(0, 100), done: false, at: Date.now(), ...(q == null ? {} : { q }) }));
+const planAdd = (d, text) => planEdit(() => plansOf().push({ id: uid(), d, text: text.slice(0, 100), done: false, at: Date.now() }));
 // 고치기를 열면 열려 있던 적는 줄은 닫는다(칸 둘이 한꺼번에 뜨지 않게)
 const planFixOpen = () => { planOpen = { d: "", where: "" }; renderNb(); };
 const planFixInput = (p, key, label) => p.todo
@@ -4781,7 +4781,8 @@ const planDrop = (p) => planEdit(() => {
 /* 할 일과 계획은 두는 곳이 다르다(할 일은 잠그지 않는 칸, 계획은 암호 문서). 한 줄을 두 곳에 베끼지 않고
    있는 자리에서 꺼내 서로의 화면에 끼워 넣는다(선생님 지시 2026-11-24).
    - 날짜(d)를 넣은 할 일은 주간, 월간 계획 칸에 같이 보인다(계획처럼 그리려고 todo 를 달아 둔다).
-   - 할 일 칸(q)을 고른 계획은 업무 할 일 네 칸에 같이 보인다. 계획은 잠금을 풀어야 보인다. */
+   - 계획은 빠짐없이 업무 할 일 네 칸에도 보인다(선생님 지시 2026-12-15 "무조건 양쪽에 등록").
+     칸(q)을 안 고른 계획은 「일반 여유」에 둔다. 끌어 놓아 다른 칸으로 옮길 수 있다. 계획은 잠금을 풀어야 보인다. */
 const encOpen = () => !!(docs.works && docs.works.ready && keyStateNow() === "open");
 const openPlans = () => (encOpen() ? livePlans(plansOf()) : []);
 const asPlan = (t) => ({ id: t.id, d: t.d, text: t.text, done: !!t.done, todo: t });
@@ -4878,7 +4879,7 @@ function planStatus(pre = "") {
 }
 
 /* 칸을 누르면 그 칸에 적는 줄이 열린다(월간 칸이면 "mo", 주간 칸이면 "wk"). 머리줄 + 아이콘도 같은 일을 한다(오늘, 고른 날). */
-let planOpen = { d: "", where: "" }, planAsTodo = false;
+let planOpen = { d: "", where: "" };
 const planInId = (d, where) => (where === "mo" ? "moplan_" : where === "wg" ? "wgplan_" : "plan_") + d;
 function openPlanEdit(d, where) {
   planOpen = { d, where };
@@ -4897,15 +4898,12 @@ function planInput(d, where, label) {
       if ((a && a.id === id) || input.value.trim()) return;
       if (planOpen.d === d && planOpen.where === where) { planOpen = { d: "", where: "" }; renderNb(); }
     }, 150) });
-  // 「할 일」을 켜고 적으면 업무 할 일 네 칸(중요 긴급)에도 같이 보인다. 켠 것은 다음에 적을 때까지 그대로 둔다.
-  const tog = h("button", { class: "wk-astodo", type: "button", text: "할 일", "aria-pressed": String(planAsTodo), title: "업무 할 일 칸에도 넣기",
-    onclick: () => { planAsTodo = !planAsTodo; tog.setAttribute("aria-pressed", String(planAsTodo)); input.focus(); } });
   return h("form", { class: "wk-add", onsubmit: (e) => {
     e.preventDefault();
     const t = input.value.trim(); if (!t) return;
-    planAdd(d, t, planAsTodo ? 0 : null);
+    planAdd(d, t);
     const again = $(id); if (again) again.focus();
-  } }, input, tog);
+  } }, input);
 }
 const isEditing = (d, where) => planOpen.d === d && planOpen.where === where;
 const tapOpen = (d, where) => (e) => { if (!e.target.closest("button, input, form, a")) openPlanEdit(d, where); };
@@ -5066,6 +5064,9 @@ const QUADS = [
   { q: 3, name: "일반 여유", c: "q3" },
 ];
 const todoQ = (t) => [0, 1, 2, 3].includes(t.q) ? t.q : 0;
+// 칸을 고르지 않은 계획(손으로 적은 것, 공문과 구글 캘린더에서 들어온 것 모두)은 「일반 여유」에 둔다.
+// q 가 음수인 계획은 어느 칸에도 안 든다(지운 할 일의 기록. 되돌아오면 안 지워진 것처럼 보인다).
+const planQ = (p) => Number.isInteger(p.q) ? p.q : 3;
 /* 적을 때 글 앞이나 뒤에 날짜를 같이 쓰면 날짜 단추를 누르지 않아도 그날로 간다(선생님 지시 2026-11-24).
    받는 모양: 11/27, 11.27, 11월 27일, 27일, 오늘, 내일, 모레. 날짜로 읽은 토막은 할 일 글에서 뺀다.
    빼기(-)는 안 받는다: 「3-6 수행평가」 같은 반 이름이 3월 6일이 되면 안 된다. */
@@ -5100,7 +5101,7 @@ const todosBack = () => { const v = clone(state.todos); return () => { state.tod
    잠겨 있으면 적을 곳이 없어 그냥 걷힌다. 계획 칸에서 지울 때는(keep 없이) 남기지 않는다. */
 const keepAsPlan = (gone) => {
   const keep = gone.filter(t => t.d && t.text);
-  if (keep.length && encOpen()) planEdit(() => { for (const t of keep) plansOf().push({ id: uid(), d: t.d, text: t.text.slice(0, 100), done: true, at: Date.now() }); });
+  if (keep.length && encOpen()) planEdit(() => { for (const t of keep) plansOf().push({ id: uid(), d: t.d, text: t.text.slice(0, 100), done: true, at: Date.now(), q: -1 }); });
 };
 const todoDelBack = () => { const un = todosBack(), doc = encOpen() ? docBack(docs.works)() : null; return () => { un(); if (doc) doc(); }; };
 const todoDel = (t, keep = true) => undoable(keep ? todoDelBack : todosBack,
@@ -5139,7 +5140,7 @@ function renderTodos() {
   $("clearDone").classList.toggle("off", !state.todos.some(t => t.done));
   const cells = QUADS.map((Q) => {
     const mine = [...state.todos.filter(t => todoQ(t) === Q.q),
-      ...openPlans().filter(p => p.q === Q.q).map(p => ({ id: p.id, text: p.text, done: !!p.done, d: p.d, plan: p }))];
+      ...openPlans().filter(p => planQ(p) === Q.q).map(p => ({ id: p.id, text: p.text, done: !!p.done, d: p.d, plan: p }))];
     const ordered = [...mine.filter(t => !t.done), ...mine.filter(t => t.done)];
     const list = h("ul", { class: "q-list" }, ...ordered.map((t) => {
       const chk = h("button", { class: "check", type: "button", "aria-label": t.done ? "완료 풀기" : "완료로 표시", "aria-pressed": String(!!t.done), onclick: () => rowToggle(t) });

@@ -1379,16 +1379,13 @@ function checkDailyWeek() {
   await until(() => moDay().textContent.includes("월간에서 적은 계획") && moCell().textContent.includes("월간에서 적은 계획"), "적은 계획이 주간과 달력에 같이 보인다");
   A.tab("week");
   await until(() => monCol() && monCol().textContent.includes("월간에서 적은 계획"), "월간에서 적은 것이 주간에 그대로");
-  // 「할 일」을 켜고 적으면 업무 할 일 네 칸(중요 긴급)에도 같이 보인다(선생님 지시 2026-11-24)
+  // 계획은 칸을 고르지 않아도 업무 할 일 네 칸(일반 여유)에 같이 보인다(선생님 지시 2026-12-15)
   monCol().click();
   await until(() => A.$("plan_" + mon), "주간 칸에 적는 줄");
-  const asTodo = () => A.$("plan_" + mon).closest("form").querySelector(".wk-astodo");
-  asTodo().click();
   A.fill("plan_" + mon, "할 일로도 넣은 계획");
   A.$("plan_" + mon).closest("form").dispatchEvent(new A.w.Event("submit", { bubbles: true, cancelable: true }));
   await until(() => monCol().textContent.includes("할 일로도 넣은 계획"), "계획 칸에 들어간다");
-  await until(() => [...A.d.querySelectorAll("#todoQuad .q-cell")][0].textContent.includes("할 일로도 넣은 계획"), "「할 일」로 적은 계획은 중요 긴급 칸에도 보인다");
-  asTodo().click();   // 다음에 적는 계획에 딸려 가지 않게 끈다
+  await until(() => [...A.d.querySelectorAll("#todoQuad .q-cell")][3].textContent.includes("할 일로도 넣은 계획"), "칸을 안 고른 계획은 일반 여유 칸에도 보인다");
 
   /* ---------- 대시보드 주간 계획 위젯(선생님 지시 2026-11-17): 일~토, 일과 토는 좁게, 가로로 길게 ---------- */
   {
