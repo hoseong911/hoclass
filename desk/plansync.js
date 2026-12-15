@@ -4,9 +4,13 @@
 // 계획 한 건: { id, d: "YYYY-MM-DD", d2?: 여러 날 걸치면 끝 날짜, text, done, t?: "HH:MM", dur?: 분,
 //              gid?: 구글 일정 id, gat?: 마지막으로 맞춘 때 구글 쪽 updated(ms),
 //              at?: 여기서 고친 때(ms), sat?: 마지막으로 맞춘 때의 at, del?: 지운 표시(구글에서도 지운 뒤 걷는다) }
-// 다 했음은 구글 쪽 제목 앞 "✓ " 로 주고받는다. 구글에서 ✓ 를 붙여도 여기서 다 했음이 된다.
+// 다 했음은 구글 일정의 숨은 칸(extendedProperties.private.done)으로 주고받고, 눈에는 회색으로 보인다
+// (선생님 지시 2026-12-15: 폰에서 제목 앞 체크 글자가 보이지 않게). 숨은 칸이 없는 옛 일정과
+// 구글에서 손수 ✓ 를 붙인 일정은 제목 앞 ✓ 로도 읽고, 읽은 뒤 그 ✓ 는 떼어 다시 쓴다.
 
-export const DONE_MARK = "✓ ";
+export const DONE_MARK = "✓ ";                 // 옛 일정을 읽을 때만 쓴다
+const DONE_COLOR = "8";                        // 구글 일정 색 8번(회색)
+const priv = (ev) => (ev.extendedProperties && ev.extendedProperties.private) || {};
 export function addDaysUtc(iso, n) {
   const d = new Date(iso + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);
@@ -25,21 +29,25 @@ export function fromEvent(ev) {
   const d2 = allDay && e.date && e.date > addDaysUtc(d, 1) ? addDaysUtc(e.date, -1) : "";
   const dur = !allDay && s.dateTime && e.dateTime ? Math.max(0, Math.round((Date.parse(e.dateTime) - Date.parse(s.dateTime)) / 60000)) : 0;
   let text = String(ev.summary || "").trim();
-  const done = /^✓/.test(text);
-  if (done) text = text.replace(/^✓\s*/, "");
-  return { gid: String(ev.id), d, ...(d2 ? { d2 } : {}), t, dur, text: (text || "(제목 없음)").slice(0, 100), done, updated: Date.parse(ev.updated) || 0 };
+  const mark = /^✓/.test(text);                // 옛 표시. 보이면 떼고 다시 쓴다
+  if (mark) text = text.replace(/^✓\s*/, "");
+  const done = mark || priv(ev).done === "1";
+  return { gid: String(ev.id), d, ...(d2 ? { d2 } : {}), t, dur, text: (text || "(제목 없음)").slice(0, 100), done,
+    ...(mark ? { mark: true } : {}), updated: Date.parse(ev.updated) || 0 };
 }
 
 /* 계획 → 구글 일정 본문. 시각이 없으면 종일 일정 */
 export function toEvent(p) {
-  const summary = (p.done ? DONE_MARK : "") + p.text;
+  // 다 했음은 숨은 칸에 적고 색으로만 보인다. colorId 를 null 로 보내면 캘린더 기본색으로 돌아간다.
+  const base = { summary: p.text, colorId: p.done ? DONE_COLOR : null,
+    extendedProperties: { private: { done: p.done ? "1" : "0" } } };
   if (p.t) {
     const start = Date.parse(`${p.d}T${p.t}:00+09:00`);
-    return { summary, start: { dateTime: kstIso(start), timeZone: "Asia/Seoul" },
+    return { ...base, start: { dateTime: kstIso(start), timeZone: "Asia/Seoul" },
       end: { dateTime: kstIso(start + (p.dur || 60) * 60000), timeZone: "Asia/Seoul" } };
   }
   // 여러 날 걸친 계획은 구글에도 한 건으로 간다(끝 날짜 다음 날까지가 구글 규칙이다)
-  return { summary, start: { date: p.d }, end: { date: addDaysUtc(p.d2 && p.d2 > p.d ? p.d2 : p.d, 1) } };
+  return { ...base, start: { date: p.d }, end: { date: addDaysUtc(p.d2 && p.d2 > p.d ? p.d2 : p.d, 1) } };
 }
 
 /* 양쪽을 맞춘다. events 는 [from, to] 사이 구글 일정(fromEvent 모양)이다.
@@ -69,15 +77,18 @@ export function mergePlans(plans, events, { now, from, to }) {
     if (remote && (!local || ev.updated >= (p.at || 0))) {
       Object.assign(p, { d: ev.d, t: ev.t, dur: ev.dur, text: ev.text, done: ev.done, gat: ev.updated, at: now, sat: now });
       if (ev.d2) p.d2 = ev.d2; else delete p.d2;
-      out.push(p); continue;
+      out.push(p);
+      if (ev.mark) ops.push({ op: "patch", id: p.id });          // 옛 체크 글자를 떼어 다시 쓴다
+      continue;
     }
     out.push(p);
-    if (local) ops.push({ op: "patch", id: p.id });
+    if (local || ev.mark) ops.push({ op: "patch", id: p.id });
   }
   for (const ev of events) {
     if (used.has(ev.gid)) continue;
     out.push({ id: "g_" + ev.gid, d: ev.d, ...(ev.d2 ? { d2: ev.d2 } : {}), t: ev.t, dur: ev.dur, text: ev.text, done: ev.done,
       gid: ev.gid, gat: ev.updated, at: now, sat: now });
+    if (ev.mark) ops.push({ op: "patch", id: "g_" + ev.gid });   // 옛 체크 글자를 떼어 다시 쓴다
   }
   return { plans: out, ops };
 }

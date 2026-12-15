@@ -4789,13 +4789,45 @@ const addDaysIso = (iso, n) => { const d = parseDate(iso); d.setDate(d.getDate()
 const plansOf = () => { const W = docs.works; if (!Array.isArray(W.value.plan)) W.value.plan = []; return W.value.plan; };
 // 고치면 at 을 찍는다. 구글로 보낼지는 at 과 마지막으로 맞춘 때(sat)를 견줘 plansync.js 가 정한다.
 function planEdit(fn) { fn(); saveEnc(docs.works); renderNb(); renderTodos(); planSyncSoon(); }
-const planAdd = (d, text) => planEdit(() => plansOf().push({ id: uid(), d, text: text.slice(0, 100), done: false, at: Date.now() }));
+/* 계획을 적을 때 글 앞이나 뒤에 시각을 같이 쓰면 그 시각 일정이 된다(할 일 날짜와 같은 방식, 선생님 지시 2026-12-15).
+   받는 모양: 14:00, 9:30, 14시, 14시30분, 오후 2시, 오전 9시 30분. 시각을 빼면 종일 일정이고 폰에서 굵은 띠로 보인다. */
+const TIME_IN = /^(오전|오후)?(\d{1,2})(?::(\d{2})|시(?:(\d{1,2})분?)?)$/;
+function readTime(word) {
+  const m = TIME_IN.exec(word);
+  if (!m) return "";
+  let hh = +m[2];
+  const mm = +(m[3] || m[4] || 0);
+  if (m[1] === "오후" && hh < 12) hh += 12;
+  if (m[1] === "오전" && hh === 12) hh = 0;
+  if (hh > 23 || mm > 59) return "";
+  return pad(hh) + ":" + pad(mm);
+}
+/* 앞이나 뒤 한 토막이 시각이면 떼어 낸다. 글이 시각뿐이면 그대로 둔다(떼면 남는 글이 없다). */
+function splitTime(raw) {
+  const w = String(raw).trim().replace(/(오전|오후)\s+/g, "$1").replace(/시\s+(\d{1,2})분/g, "시$1분").split(/\s+/);
+  if (w.length > 1) for (const i of [0, w.length - 1]) {
+    const t = readTime(w[i]);
+    if (t) return { text: w.filter((_, j) => j !== i).join(" "), t };
+  }
+  return { text: w.join(" "), t: "" };
+}
+// 고치기 칸에 보일 글: 시각이 있으면 앞에 붙인다. 그대로 다시 읽으므로 시각을 지우면 종일로 돌아간다.
+const planText = (p) => (p.t ? p.t + " " : "") + p.text;
+function planPut(x, raw) {
+  const { text, t } = splitTime(raw);
+  x.text = text.slice(0, 100); x.at = Date.now();
+  if (t) x.t = t; else delete x.t;
+}
+const planAdd = (d, raw) => planEdit(() => {
+  const { text, t } = splitTime(raw);
+  plansOf().push({ id: uid(), d, text: text.slice(0, 100), done: false, at: Date.now(), ...(t ? { t } : {}) });
+});
 // 고치기를 열면 열려 있던 적는 줄은 닫는다(칸 둘이 한꺼번에 뜨지 않게)
 const planFixOpen = () => { planOpen = { d: "", where: "" }; renderNb(); };
 const planFixInput = (p, key, label) => p.todo
   ? fixInput(key, p.text, 200, "할 일", (v) => { p.todo.text = v; todoSave(); }, renderNb)
-  : fixInput(key, p.text, 100, label + " 계획",
-    (v) => planEdit(() => { const x = plansOf().find(y => y.id === p.id); if (x) { x.text = v; x.at = Date.now(); } }), renderNb);
+  : fixInput(key, planText(p), 100, label + " 계획",
+    (v) => planEdit(() => { const x = plansOf().find(y => y.id === p.id); if (x) planPut(x, v); }), renderNb);
 const planDrop = (p) => planEdit(() => {
   const W = docs.works;
   if (p.gid) { p.del = true; p.at = Date.now(); }             // 구글에서도 지운 뒤 걷는다
@@ -4955,7 +4987,7 @@ function dayPanel(d, label, opts = {}) {
       const key = "plan:" + p.id + ":wk";
       return h("li", { class: "todo" + (p.done ? " done" : "") + (fixing(key) ? " fixing" : "") }, chk,
         fixing(key) ? h("form", { class: "wk-add", onsubmit: (e) => e.preventDefault() }, planFixInput(p, key, label))
-          : fixText("todo-text", (p.t ? p.t + " " : "") + p.text, null, key, p.text, planFixOpen),
+          : fixText("todo-text", planText(p), null, key, planText(p), planFixOpen),
         p.done && !fixing(key) ? killBtn("del", () => planDel(p)) : null);
     })));
 }
@@ -5058,7 +5090,7 @@ function renderWeekPlan() {
       if (!x.head) return h("li", { class: "mo-ev " + x.c, title: x.t });   // 걸친 가운데, 끝 날은 띠만 둔다
       const key = "plan:" + x.p.id + ":wg";
       if (fixing(key)) return h("li", { class: "wp-fix" }, h("form", { class: "wk-add", onsubmit: (e) => e.preventDefault() }, planFixInput(x.p, key, WD7[i] + "요일")));
-      return h("li", { class: "mo-ev " + x.c }, fixText("wp-tx", x.t, x.t, key, x.p.text, planFixOpen));
+      return h("li", { class: "mo-ev " + x.c }, fixText("wp-tx", x.t, x.t, key, planText(x.p), planFixOpen));
     };
     return h("div", { class: "wp-day" + (i === 0 ? " we sun" : i === 6 ? " we sat" : "") + (d === today ? " today" : "") + (open ? " can" : ""),
       "data-day": d, onclick: open ? tapOpen(d, "wg") : null },
@@ -5134,7 +5166,7 @@ const todoDel = (t, keep = true) => undoable(keep ? todoDelBack : todosBack,
 const rowToggle = (r) => r.plan ? planToggle(r.plan) : todoToggle(r);
 const rowDel = (r) => r.plan ? planDel(r.plan) : todoDel(r);
 function rowText(r, v) {
-  if (r.plan) { planEdit(() => { r.plan.text = v; r.plan.at = Date.now(); }); return; }
+  if (r.plan) { planEdit(() => planPut(r.plan, v)); return; }
   const x = state.todos.find(y => y.id === r.id); if (x) x.text = v;
   todoSave();
 }
@@ -5164,7 +5196,7 @@ function renderTodos() {
   $("clearDone").classList.toggle("off", !state.todos.some(t => t.done));
   const cells = QUADS.map((Q) => {
     const mine = [...state.todos.filter(t => todoQ(t) === Q.q),
-      ...openPlans().filter(p => planQ(p) === Q.q).map(p => ({ id: p.id, text: p.text, done: !!p.done, d: p.d, plan: p }))];
+      ...openPlans().filter(p => planQ(p) === Q.q).map(p => ({ id: p.id, text: planText(p), done: !!p.done, d: p.d, plan: p }))];
     const ordered = [...mine.filter(t => !t.done), ...mine.filter(t => t.done)];
     const list = h("ul", { class: "q-list" }, ...ordered.map((t) => {
       const chk = h("button", { class: "check", type: "button", "aria-label": t.done ? "완료 풀기" : "완료로 표시", "aria-pressed": String(!!t.done), onclick: () => rowToggle(t) });
