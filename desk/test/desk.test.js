@@ -142,8 +142,10 @@ function device(ls = {}) {        // ls: 이 기기 브라우저에 미리 있�
     listEvents: async (tk, o = {}) => (gfake.other[o.cal || "primary"] || []).map(e => ({ ...e })),
     byDay: (evs) => { const m = new Map(); for (const e of evs) { if (!m.has(e.at)) m.set(e.at, []); m.get(e.at).push(e); }
       return [...m.entries()].map(([at, items]) => ({ at, items })); },
-    listCalendars: async () => [{ id: "me@x", name: "나", color: "#4285F4", primary: true },
-      { id: "school@x", name: "학교", color: "#0B8043", primary: false }, { id: "family@x", name: "가족", color: "#E67C73", primary: false }],
+    listCalendars: async () => [{ id: "me@x", name: "나", color: "#4285F4", primary: true, role: "owner" },
+      { id: "school@x", name: "학교", color: "#0B8043", primary: false, role: "writer" },
+      { id: "family@x", name: "가족", color: "#E67C73", primary: false, role: "reader" }],
+    canWriteCal: (c) => c.role === "owner" || c.role === "writer",
     ensureCalendar: async (t, id) => { gfake.ensures++; if (!gfake.cal) gfake.cal = "cal_desk"; return gfake.cal; },
     listCal: async () => [...gfake.events.values()].map(e => ({ ...e })),
     insertEv: async (t, c, pl) => { const gid = "e" + gfake.seq, updated = gtime();
@@ -1882,6 +1884,21 @@ function checkDailyWeek() {
   pickBox("me@x").click();
   await until(() => { const st = JSON.parse(store.get("desk_settings/general") || "{}").state;
     return st && JSON.stringify(st.gcalPick) === JSON.stringify(["school@x"]); }, "기본 캘린더를 끌 수 있다");
+  /* 계획을 주고받을 캘린더: 쓸 수 있는 것만 뜨고, 바꾸면 계획이 전부 새 캘린더로 다시 올라간다 */
+  await until(() => A.$("planCalPicks"), "주고받을 캘린더 고르개");
+  const planBoxes = () => [...A.$("planCalPicks").querySelectorAll('input[name="planCal"]')];
+  assert.strictEqual(planBoxes().length, 2, "읽기 전용 캘린더(가족)는 빼고 둘만");
+  assert(!A.d.querySelector('#planCalPicks input[data-cal="family@x"]'), "읽기만 되는 캘린더에는 계획을 올릴 수 없다");
+  {
+    const before = gfake.events.size;
+    assert(before > 0, "앞 시험에서 올려 둔 일정이 있다");
+    gfake.events.clear();                                   // 새 캘린더는 비어 있다
+    A.d.querySelector('#planCalPicks input[data-cal="school@x"]').click();
+    await until(() => { const st = JSON.parse(store.get("desk_settings/general") || "{}").state;
+      return st && st.gcalCal === "school@x"; }, "고른 캘린더가 저장된다");
+    // 다시 올라간 수가 그대로면 옮기는 동안 계획을 하나도 잃지 않은 것이다
+    await until(() => gfake.events.size >= before, "계획이 전부 새 캘린더로 다시 올라간다");
+  }
   A.$("setClose").click();
   await until(() => A.$("setPanel").hidden, "설정 닫기");
   A.tab("month");
