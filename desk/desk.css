@@ -210,7 +210,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); backgro
 .wk-ev.wk-due .tag { background: var(--danger-soft); color: var(--danger); }
 .wk-ev.done { color: var(--faint); text-decoration: line-through; }
 /* 주간 칸의 계획 사이에는 줄을 긋지 않는다(선생님 지시 2026-11-17) */
-.wk-plan .todo { padding: 3px 0; gap: 8px; font-size: 13px; border-top: 0; }
+/* 계획 줄은 넷째 칸이 더 있다(체크, 글, 시각 단추, 지우기). */
+.wk-plan .todo { grid-template-columns: auto minmax(0, 1fr) auto auto; padding: 3px 0; gap: 8px; font-size: 13px; border-top: 0; }
 /* 칸을 누르면 그 칸에 적는 줄이 열린다(늘 펼쳐 두지 않는다) */
 .wk-day { cursor: pointer; }
 .wk-add { margin: 0; flex: none; display: flex; gap: 4px; align-items: center; }
@@ -623,7 +624,7 @@ body { overflow: hidden; }
 .q-daywrap { position: relative; flex: none; display: flex; }
 .q-date { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
 .q-day { opacity: 0; border: 0; background: none; color: var(--faint); cursor: pointer; font-size: var(--fs-sm); line-height: 1.2; padding: 0 4px; border-radius: 8px; }
-.q-day.on, .q-todo:hover .q-day, .q-day:focus-visible { opacity: 1; }
+.q-day.on, .q-todo:hover .q-day, .todo:hover .q-day, .q-day:focus-visible { opacity: 1; }
 .q-day.on { color: var(--sub); }
 .q-day:hover { background: var(--surface); color: var(--ink); }
 .q-day svg { width: 13px; height: 13px; display: block; }
@@ -650,6 +651,9 @@ body { overflow: hidden; }
   .wg-todo .q-day { line-height: 1.2; }
 }
 .q-todo.cut { display: none; }
+/* 대시보드 위젯에서는 다 한 줄을 숨긴다(선생님 지시 2026-12-17 "완료된 작업은 다 안 보이게").
+   수첩 「할 일」 장으로 카드를 옮기면(.wg 밖) 다 한 줄도 그대로 보여 풀거나 지울 수 있다. */
+.wg > .wg-todo .q-todo.done { display: none; }
 .q-more { display: none; flex: none; font-size: var(--fs-sm); color: var(--muted); }
 .q-list[data-more] .q-more { display: block; }
 .q-more::after { content: "외 " attr(data-n) "개"; }

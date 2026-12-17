@@ -369,7 +369,11 @@ function checkTodoCells() {
   const px = [...css.matchAll(/\.q-(?:cell|head|list|add)[^{]*\{[^}]*?(?:padding|gap)[^;]*?(\d+)px/g)].map(m => +m[1]);
   // 2px 는 작은 조작 칸 안의 미세 조정이라 격자 밖이어도 둔다
   for (const v of px) assert(v % 4 === 0 || v === 2, "할 일 칸 여백이 4px 격자 밖이다: " + v + "px");
+  // 할 일 칸은 혼자 작아지지 않는다. 다 한 줄은 위젯에서만 숨긴다(선생님 지시 2026-12-17)
+  assert(css.includes(".wg > .wg-todo .q-todo.done { display: none; }"), "대시보드 위젯에서는 다 한 줄을 숨긴다");
   const js = fs.readFileSync(path.join(DIR, "desk.js"), "utf8");
+  assert(js.includes('trimTodos(card, true); if (clipOverflow(card) <= 1.002) return;'),
+    "할 일 칸은 줄을 숨겨 맞추고, 그러고도 안 들어갈 때만 줄인다(--z)");
   assert(!/q-hint/.test(js) && !/hint:/.test(js.slice(js.indexOf("const QUADS"), js.indexOf("const todoQ"))),
     "칸 이름 옆에 작은 글씨 설명을 달지 않는다(레포 화면 규칙)");
 }
@@ -739,6 +743,22 @@ function checkDailyWeek() {
     A.$("undoBtn").click();
     await until(() => row() && [...wpToday().querySelectorAll("li")].filter(li => li.textContent.includes("급한 공문 회신 교육청")).length === 1,
       "실행취소하면 남긴 계획도 같이 걷힌다");
+  }
+
+  /* 할 일에도 시각을 단다(선생님 지시 2026-12-17). 글에 적어도 되고 줄 오른쪽 단추로 골라도 된다 */
+  {
+    const todos = () => (JSON.parse(store.get("desk_todos/all") || "{}").state || { items: [] }).items;
+    qCells()[1].querySelector(".q-in").value = "14:00 교직원 회의";
+    qCells()[1].querySelector(".q-add").dispatchEvent(new A.w.Event("submit", { bubbles: true, cancelable: true }));
+    await until(() => todos().some(t => t.text === "교직원 회의" && t.t === "14:00"), "적을 때 시각을 떼어 단다");
+    const row = () => itemIn(qCells()[1], "교직원 회의");
+    await until(() => row(), "할 일 줄이 보인다");
+    assert.strictEqual(row().querySelector(".q-tx").textContent, "14:00 교직원 회의", "시각을 글 앞에 같이 보여 준다");
+    const tin = () => row().querySelectorAll(".q-date")[1];        // 첫째가 날짜 칸, 둘째가 시각 칸
+    tin().value = "09:30"; tin().dispatchEvent(new A.w.Event("change", { bubbles: true }));
+    await until(() => todos().some(t => t.text === "교직원 회의" && t.t === "09:30"), "시각 단추로 바꾼다");
+    tin().value = ""; tin().dispatchEvent(new A.w.Event("change", { bubbles: true }));
+    await until(() => todos().some(t => t.text === "교직원 회의" && !t.t), "시각을 비우면 종일로 돌아간다");
   }
 
   /* ---------- 구글 캘린더 위젯 ---------- */
@@ -1413,6 +1433,10 @@ function checkDailyWeek() {
     fin().value = "교과협의회"; fin().dispatchEvent(new A.w.Event("input", { bubbles: true }));
     fin().dispatchEvent(new A.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await until(() => { const t = monCol().textContent; return t.includes("교과협의회") && !t.includes("14:00"); }, "시각을 지우면 종일로 돌아간다");
+    // 글로 적지 않고 줄 오른쪽 단추로도 고른다(선생님 지시 2026-12-17)
+    const tin = () => [...monCol().querySelectorAll(".wk-plan .todo")].find(x => x.textContent.includes("교과협의회")).querySelector(".q-date");
+    tin().value = "16:00"; tin().dispatchEvent(new A.w.Event("change", { bubbles: true }));
+    await until(() => monCol().textContent.includes("16:00 교과협의회"), "계획 줄 시각 단추로 시각을 넣는다");
   }
 
   /* ---------- 대시보드 주간 계획 위젯(선생님 지시 2026-11-17): 일~토, 일과 토는 좁게, 가로로 길게 ---------- */
