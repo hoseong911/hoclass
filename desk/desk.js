@@ -1546,6 +1546,10 @@ function fitCard(wg, hard) {
   if (wg.dataset.w === "clock") { wg.style.removeProperty("--z"); fitLines(card); return; }
   fitLines(card);
   if (isStacked()) { wg.style.removeProperty("--z"); return; }   // 폰, 세워 둔 태블릿은 칸이 내용만큼 늘어난다
+  /* 할 일 칸은 줄이 많다고 글씨를 줄이지 않는다(선생님 지시 2026-12-17 "너무 작게 나온다. 고정해야 할 듯").
+     넘치는 줄을 숨겨서(trimTodos) 맞추고, 그러고도 머리줄과 적는 줄조차 안 들어가는
+     아주 작은 칸일 때만 아래 줄이기로 넘어간다. */
+  if (todos) { wg.style.removeProperty("--z"); trimTodos(card, true); if (clipOverflow(card) <= 1.002) return; }
   if (hard) wg.style.removeProperty("--z");
   const zMin = wg.dataset.w === "links" ? FIT_MIN_LINKS : FIT_MIN;
   let z = hard ? 1 : (parseFloat(wg.style.getPropertyValue("--z")) || 1);
@@ -1576,11 +1580,13 @@ function fitCard(wg, hard) {
    clientHeight 가 어긋나 자리가 남는데도 다 숨긴 적이 있다. */
 function trimTodos(card, on) {
   for (const list of card.querySelectorAll(".q-list")) {
-    const items = [...list.children].filter((li) => li.classList.contains("q-todo"));
+    const all = [...list.children].filter((li) => li.classList.contains("q-todo"));
     const more = list.querySelector(".q-more");
-    for (const li of items) li.classList.remove("cut");
+    for (const li of all) li.classList.remove("cut");
     delete list.dataset.more;
     if (!on || !more) continue;
+    // 위젯에서 숨겨 둔 다 한 줄은 세지 않는다. 자리를 안 먹으니 숨겨 봐야 "외 N개"만 늘어난다.
+    const items = all.filter((li) => li.getBoundingClientRect().height > 0);
     const over = () => {
       const lim = list.getBoundingClientRect().bottom + 1;
       return [...list.children].some((el) => { const r = el.getBoundingClientRect(); return r.height > 0 && r.bottom > lim; });
@@ -4811,8 +4817,9 @@ function splitTime(raw) {
   }
   return { text: w.join(" "), t: "" };
 }
-// 고치기 칸에 보일 글: 시각이 있으면 앞에 붙인다. 그대로 다시 읽으므로 시각을 지우면 종일로 돌아간다.
-const planText = (p) => (p.t ? p.t + " " : "") + p.text;
+// 보이고 고치는 글: 시각이 있으면 앞에 붙인다. 그대로 다시 읽으므로 시각을 지우면 종일로 돌아간다. 할 일도 같은 글을 쓴다.
+const rowLabel = (x) => (x.t ? x.t + " " : "") + x.text;
+const planText = rowLabel;
 function planPut(x, raw) {
   const { text, t } = splitTime(raw);
   x.text = text.slice(0, 100); x.at = Date.now();
@@ -4841,7 +4848,7 @@ const planDrop = (p) => planEdit(() => {
      칸(q)을 안 고른 계획은 「일반 여유」에 둔다. 끌어 놓아 다른 칸으로 옮길 수 있다. 계획은 잠금을 풀어야 보인다. */
 const encOpen = () => !!(docs.works && docs.works.ready && keyStateNow() === "open");
 const openPlans = () => (encOpen() ? livePlans(plansOf()) : []);
-const asPlan = (t) => ({ id: t.id, d: t.d, text: t.text, done: !!t.done, todo: t });
+const asPlan = (t) => ({ id: t.id, d: t.d, t: t.t, text: t.text, done: !!t.done, todo: t });
 /* 그날 보일 계획. 여러 날 걸친 계획(d2)은 걸친 날마다 보인다. */
 const dayPlans = (d) => [...openPlans().filter(p => p.d === d || (p.d2 && p.d <= d && d <= p.d2)),
   ...state.todos.filter(t => t.d === d).map(asPlan)];
@@ -4988,6 +4995,7 @@ function dayPanel(d, label, opts = {}) {
       return h("li", { class: "todo" + (p.done ? " done" : "") + (fixing(key) ? " fixing" : "") }, chk,
         fixing(key) ? h("form", { class: "wk-add", onsubmit: (e) => e.preventDefault() }, planFixInput(p, key, label))
           : fixText("todo-text", planText(p), null, key, planText(p), planFixOpen),
+        fixing(key) ? null : timeBtn(p.t, (v) => planTime(p, v)),
         p.done && !fixing(key) ? killBtn("del", () => planDel(p)) : null);
     })));
 }
@@ -5167,8 +5175,15 @@ const rowToggle = (r) => r.plan ? planToggle(r.plan) : todoToggle(r);
 const rowDel = (r) => r.plan ? planDel(r.plan) : todoDel(r);
 function rowText(r, v) {
   if (r.plan) { planEdit(() => planPut(r.plan, v)); return; }
-  const x = state.todos.find(y => y.id === r.id); if (x) x.text = v;
+  const x = state.todos.find(y => y.id === r.id); if (!x) return;
+  const { text, t } = splitTime(v);               // 할 일도 계획처럼 글에 적은 시각을 떼어 낸다
+  x.text = text; setT(x, t);
   todoSave();
+}
+function rowTime(r, v) {
+  if (r.plan) { planTime(r.plan, v); return; }
+  const x = state.todos.find(y => y.id === r.id); if (!x) return;
+  setT(x, v); todoSave();
 }
 function rowDay(r, v) {
   if (r.plan) { if (v) planEdit(() => { r.plan.d = v; r.plan.at = Date.now(); }); return; }   // 계획은 날짜가 있어야 한다
@@ -5188,6 +5203,21 @@ function dayBtn(r) {
   if (r.d) b.textContent = `${+r.d.slice(5, 7)}.${+r.d.slice(8)}`; else b.innerHTML = DAY_IC;
   return h("span", { class: "q-daywrap" }, b, inp);
 }
+/* 줄 오른쪽 시각 단추(날짜 단추와 같은 방식). 시각을 넣으면 종일이 아니라 그 시각 일정으로 구글에 간다.
+   시각은 글 앞에 같이 보이므로(planText) 단추에는 아이콘만 두고, 넣은 줄은 아이콘을 켜 둔다. */
+const TIME_IC = svgIc("clock", 13);
+const setT = (x, v) => { if (v) x.t = v; else delete x.t; };
+function timeBtn(t, set) {
+  const inp = h("input", { type: "time", class: "q-date", value: t || "", tabindex: "-1", "aria-hidden": "true",
+    onchange: () => set(inp.value) });
+  const b = h("button", { class: "q-day q-time" + (t ? " on" : ""), type: "button", title: t || "시각 넣기",
+    "aria-label": t ? t + ", 시각 바꾸기" : "시각 넣기",
+    onclick: () => { try { inp.showPicker(); } catch (e) { inp.focus(); inp.click(); } } });
+  b.innerHTML = TIME_IC;
+  return h("span", { class: "q-daywrap" }, b, inp);
+}
+/* 계획 줄의 시각. 계획 칸에 섞여 보이는 할 일은 할 일 쪽에 적는다(계획은 암호 문서, 할 일은 아니다). */
+const planTime = (p, v) => { if (p.todo) { setT(p.todo, v); todoSave(); } else planEdit(() => { setT(p, v); p.at = Date.now(); }); };
 function renderTodos() {
   // 다른 기기에서 고친 것이 들어와 다시 그려도 쓰던 글을 잃지 않게 한다.
   const act = document.activeElement;
@@ -5196,28 +5226,31 @@ function renderTodos() {
   $("clearDone").classList.toggle("off", !state.todos.some(t => t.done));
   const cells = QUADS.map((Q) => {
     const mine = [...state.todos.filter(t => todoQ(t) === Q.q),
-      ...openPlans().filter(p => planQ(p) === Q.q).map(p => ({ id: p.id, text: planText(p), done: !!p.done, d: p.d, plan: p }))];
+      ...openPlans().filter(p => planQ(p) === Q.q).map(p => ({ id: p.id, text: p.text, t: p.t, done: !!p.done, d: p.d, plan: p }))];
     const ordered = [...mine.filter(t => !t.done), ...mine.filter(t => t.done)];
     const list = h("ul", { class: "q-list" }, ...ordered.map((t) => {
       const chk = h("button", { class: "check", type: "button", "aria-label": t.done ? "완료 풀기" : "완료로 표시", "aria-pressed": String(!!t.done), onclick: () => rowToggle(t) });
       chk.innerHTML = CHECK;
       const key = "todo:" + t.id;
+      const label = rowLabel(t);                 // 시각이 있으면 글 앞에 같이 보이고, 고칠 때도 같이 들어온다
       const tx = fixing(key)
-        ? fixInput(key, t.text, 200, "할 일", (v) => rowText(t, v), renderTodos)
-        : fixText("q-tx", t.text, t.text, key, t.text, renderTodos, { onclick: (e) => { if (Date.now() - todoDropAt < 400) return; e.stopPropagation(); startFix(key, t.text, renderTodos); } });
+        ? fixInput(key, label, 200, "할 일", (v) => rowText(t, v), renderTodos)
+        : fixText("q-tx", label, label, key, label, renderTodos, { onclick: (e) => { if (Date.now() - todoDropAt < 400) return; e.stopPropagation(); startFix(key, label, renderTodos); } });
       const li = h("li", {
         class: "q-todo" + (t.done ? " done" : "") + (fixing(key) ? " fixing" : ""), "data-id": t.id,
         onpointerdown: (e) => todoDown(e, t.id, li),
         oncontextmenu: (e) => { if (todoDrag) e.preventDefault(); },
-      }, chk, tx, dayBtn(t), t.done ? killBtn("q-day q-kill", () => rowDel(t)) : null);
+      }, chk, tx, dayBtn(t), timeBtn(t.t, (v) => rowTime(t, v)), t.done ? killBtn("q-day q-kill", () => rowDel(t)) : null);
       return li;
     }), h("li", { class: "q-more", "aria-hidden": "true" }));   // "외 N개". trimTodos() 가 켠다
     const inp = h("input", { type: "text", class: "q-in", "data-q": String(Q.q), maxlength: "200", autocomplete: "off", "aria-label": `${Q.name}에 할 일 더하기` });
     const form = h("form", { class: "q-add", onsubmit: (e) => {
       e.preventDefault();
-      const { text, d } = splitDate(inp.value); if (!text) return;
-      const t = { id: uid(), text: text.slice(0, 200), done: false, q: Q.q };
-      if (d) t.d = d;
+      const dd = splitDate(inp.value), tt = splitTime(dd.text);   // 날짜에 이어 시각도 떼어 낸다
+      if (!tt.text) return;
+      const t = { id: uid(), text: tt.text.slice(0, 200), done: false, q: Q.q };
+      if (dd.d) t.d = dd.d;
+      if (tt.t) t.t = tt.t;
       state.todos.push(t);
       inp.value = ""; save(); renderTodos();
       const again = document.querySelector(`#todoQuad .q-in[data-q="${Q.q}"]`); if (again) again.focus();
