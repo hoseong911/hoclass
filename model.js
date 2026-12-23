@@ -69,7 +69,7 @@ export const COLLECTIONS = {
   studentNotes:       'hoclass_student_notes',   // { year, subject, studentNo, seteuk, memo, updatedAt } id = 학년도_과목_학번
 };
 
-// 세특과 메모는 학생 관리에서 학생을 열 때만 한 장씩 읽는다(loadCore 에 넣지 않는다). desk/hoclass.js 와 같은 모양.
+// 세특과 메모는 학생 관리에서 학생을 열 때만 한 장씩 읽는다(loadCore 에 넣지 않는다). today-note 레포의 hoclass.js 와 같은 모양.
 export async function loadStudentNote(year, subject, studentNo){
   const s = await getDoc(doc(db, COLLECTIONS.studentNotes, `${year}_${subject}_${studentNo}`));
   const v = (s.exists() && s.data()) || {};
