@@ -169,15 +169,15 @@ course_lessons/{id}        { courseId, lessonId, lessonNo, title, isOpen }
 <p>→ 가짜 이메일 계정(<code>학번@2027.idy.local</code>), 익명 로그인, 커스텀 토큰 같은 제안은 <strong>다시 꺼내지 않는다.</strong> 설계 초안에 있던 "Person 기반 Firebase Auth"는 폐기했다.</p>
 <h3 id="auth-없이-비밀번호를-지키는-길">Auth 없이 비밀번호를 지키는 길</h3>
 <p>학생을 서버가 식별하지 못하므로 규칙에 "본인 것만"을 쓸 수 없다. Auth를 쓰지 않고도 좁힐 수 있는 길이 세 가지 있고, <strong>셋 다 학생 쪽 로그인 흐름은 지금과 똑같다.</strong> 첫 줄은 2026-10-25에 배포했다.</p>
-<div class="tw"><table><thead><tr><th>방법</th><th>효과</th><th>드는 일</th></tr></thead><tbody><tr><td><strong>규칙을 create 전용으로</strong> (완료): <code>allow create</code>는 명단에 있는 <code>반id_학번</code>에만 열고 <code>update</code>와 <code>delete</code>는 관리자만. 목록(<code>list</code>)도 관리자만</td><td><strong>덮어쓰기(탈취)가 막힌다.</strong> 해시를 통째로 긁어 가는 길도 닫힌다. 아직 비밀번호를 안 정한 학생을 선점하는 길만 남고, 그건 선생님이 초기화하면 된다</td><td><code>firestore.rules</code></td></tr><tr><td><strong>해시를 PBKDF2로</strong> (반복 횟수 10만 이상)</td><td>해시가 새어도 짧은 비밀번호를 되짚기 어려워진다. 지금 SHA-256 한 번은 숫자 몇 자리면 금방 뚫린다</td><td><code>model.js</code>의 <code>hashPw</code> 한 곳. 기존 비밀번호는 다음 로그인 때 새 방식으로 다시 저장</td></tr><tr><td><strong>검증을 Cloud Function으로</strong></td><td>해시를 <strong>아예 내려보내지 않는다.</strong> 규칙에서 읽기까지 관리자 전용으로 닫을 수 있다</td><td><code>functions/</code>에 callable 하나. 이미 <code>claudeProxy</code>가 있어 틀은 있다</td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>방법</th><th>효과</th><th>드는 일</th></tr></thead><tbody><tr><td><strong>규칙을 create 전용으로</strong> (완료)</td><td>덮어쓰기가 막힌다</td><td>아래 셋째 줄로 바뀌면서 학생이 직접 쓰는 길 자체를 닫았다</td></tr><tr><td><strong>되짚기 어려운 해시로</strong> (2026-12-29)</td><td>해시가 새어도 짧은 비밀번호를 되짚기 어렵다</td><td><code>functions/hoclass.js</code>의 scrypt. 옛 비밀번호는 다음 로그인 때 새 방식으로 바뀐다</td></tr><tr><td><strong>검증을 Cloud Function으로</strong> (2026-12-29)</td><td>해시를 아예 내려보내지 않는다. 성적과 명단도 본인 것만 준다</td><td>함수 <code>hoclassStudent</code>, <code>shared/student-api.js</code>, 규칙</td></tr></tbody></table></div>
 <p><strong>규칙 쓸 때 주의</strong>: 규칙은 겹치면 OR로 합쳐진다. 맨 끝 catch-all이 읽기를 전부 열어 두므로, 위에서 <code>list</code>를 닫아도 catch-all이 다시 연다. 그래서 catch-all을 <code>/{coll}/{document=**}</code>로 바꾸고 <code>course_auth</code>와 <code>course_consent</code>를 뺐다. 읽기를 닫을 컬렉션이 늘면 그 목록에 더한다.</p>
-<p>비밀번호가 이미 있는 문서에 학생이 쓰면 update라 막힌다. 그래서 <code>setPw</code>는 비밀번호가 없을 때만 부르고, 실패하면 들여보내지 않는다(비밀번호 없는 계정이 남으면 아무나 선점할 수 있으므로).</p>
+<p>아직 비밀번호를 안 만든 학생은 학번과 이름을 아는 사람이 먼저 만들 수 있다. 그때는 선생님이 초기화한다.</p>
 <hr>
 <h2 id="5-정해야-할-것">5. 정해야 할 것</h2>
 <ul>
 <li><strong>경험치</strong>: 반마다 새로 시작할지(학년별로 공평), 학년이 올라가도 이어갈지. 이어가려면 학번이 바뀌는 문제를 풀어야 한다</li>
 <li><strong>2026 데이터</strong>: 2026 반으로 옮겨 아카이브할지, 선생님만 보는 내보내기로 둘지, 폐기할지</li>
-<li>~~성적과 제출물의 읽기 범위~~: <strong>정해짐(선생님 승인 2026-10-29). 지금은 공개 읽기로 두고 Firestore와 Auth를 붙일 때 같이 닫는다.</strong> 지금 학생 화면은 <code>loadCore()</code>로 <code>course_grades</code>와 <code>course_submissions</code>를 <strong>반 전체 것을 통째로</strong> 받는다. 본인 것만 그리지만 데이터는 학생 브라우저에 들어가 있어 개발자 도구로 <strong>남의 점수와 교사 피드백, 남의 답변</strong>이 보인다. 코드만 "본인 것만 질의"로 바꿔도 규칙이 없으면 막히는 것이 아니라 안 보이는 것뿐이라 반쪽이 된다. 그래서 <strong>규칙과 같이</strong> 고친다. 학생에게 Auth 계정을 만들지 않으므로 규칙에 "본인 것만"을 쓸 수 없고, 위 "Auth 없이 비밀번호를 지키는 길" 표의 <strong>Cloud Function 줄과 같은 작업</strong>에 묶인다. 잊지 않도록 <code>CLAUDE.md</code>에도 적어 뒀다</li>
+<li>~~성적과 제출물의 읽기 범위~~: <strong>정해짐. 학생은 본인 것만 받는다</strong>(2026-12-29). <code>CLAUDE.md</code>의 "학생은 본인 자료만 받는다"</li>
 <li>~~강의 라이브러리 페이지를 남길지~~: <strong>정해짐(선생님 지시 2026-10-28). 독립 메뉴로 안 두고 개념 노트의 서브 메뉴로 합친다.</strong> <code>model.js</code>의 <code>ADMIN_SUBMENUS.concept</code>에 <code>library</code> 탭으로 들어가 있다</li>
 <li><strong>진도 일정에 따른 자동 공개</strong>: 요구사항 46의 "진도 스케줄에 따라 켜지기"는 아직 없다. 2027에 진도표가 없어서 그 기능을 옮기지 않았다. 진도표를 만든 뒤에 붙인다</li>
 </ul>
@@ -193,7 +193,6 @@ course_lessons/{id}        { courseId, lessonId, lessonNo, title, isOpen }
 <p>미션 앱(<code>hoistory/apps/</code> 13개)은 그 자리에 두고 LMS만 바뀐다. 같은 <code>hoseong911.github.io</code> 출처라 선생님 로그인과 localStorage는 두 레포가 함께 쓴다.</p>
 <h3 id="단계">단계</h3>
 <div class="tw"><table><thead><tr><th>단계</th><th>내용</th><th>상태</th></tr></thead><tbody><tr><td>0</td><td>요구사항 수집과 설계</td><td>완료</td></tr><tr><td>1</td><td>데이터 모델, 학생 화면 큰 틀, 어드민 큰 틀</td><td>완료</td></tr><tr><td>2</td><td><code>firestore.rules</code> 작성 (<code>course_auth</code>는 create 전용으로)</td><td>완료 (2026-10-25 배포)</td></tr><tr><td>3</td><td>메뉴별 작업 화면: 개념, 미션, 생각, 성적</td><td></td></tr><tr><td>4</td><td>공지, 뽑기, 경험치</td><td></td></tr><tr><td>5</td><td>수업 화면과 슬라이드 이관</td><td></td></tr><tr><td>6</td><td>디자인 일괄 교체</td><td></td></tr><tr><td>7</td><td>2026 아카이브와 자리 교체</td><td></td></tr></tbody></table></div>
-<p><strong>Firestore를 붙이는 단계에서 같이 할 것</strong>: 학생 화면이 <code>loadCore()</code>로 반 전체 성적과 제출물을 통째로 받는다(남의 점수, 교사 피드백, 남의 답변이 학생 브라우저에 들어간다). <strong>학생 쪽 질의를 본인 학번 것으로 좁히는 일과 규칙으로 막는 일을 한 작업으로</strong> 한다. 선생님 승인 2026-10-29. 자세한 것은 <code>CLAUDE.md</code>의 "Firestore와 Auth를 붙일 때 같이 할 것".</p>
 <p><strong>규칙 배포 주의</strong>: <code>firestore.rules</code>는 <strong>hoistory 레포에 있다</strong>(Firebase 프로젝트 하나에 규칙 파일 하나). GitHub Pages로 안 올라가므로 hoistory에서 <code>firebase deploy --only firestore:rules --project ho0911seong-56638</code>을 따로 하고 hoistory에도 커밋한다.</p>
 <h3 id="범위에서-빼는-것">범위에서 빼는 것</h3>
 <ul>

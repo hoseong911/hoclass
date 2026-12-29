@@ -40,7 +40,7 @@ export const COLLECTIONS = {
   courseStudents:     'hoclass_course_students',// 명단 { courseId, studentNo, name }  id = 강의실id_학번
   courseRoster:       'hoclass_course_roster',  // 학년도 학생 명부 { year, studentNo, name }  id = 학년도_학번
                                         //   강의실 명단에서 다 빠져도 학생은 여기 남는다(2026-10-29)
-  courseAuth:         'hoclass_course_auth',    // 비밀번호 해시 { hash }  id = 학년도_학번 (로그인 때만 읽음)
+  courseAuth:         'hoclass_course_auth',    // 비밀번호 { courseId, salt, hash, stamp }  id = 학년도_학번. 서버 함수가 만들고 확인한다
   courseLessons:      'hoclass_course_lessons', // 강의실 연결 콘텐츠(차시) { courseId, lessonId, order, isOpen, date }
   lessons:            'hoclass_lessons',        // 강의 본체 창고(과목 없음). parts 4칸 + order
   courseSubmissions:  'hoclass_course_submissions', // 제출물 통합 { clId, part, courseId, studentNo, answer, score, ... }
@@ -312,17 +312,41 @@ export function levelFromXp(total){
 function put(coll, obj){ setDoc(doc(db, coll, obj.id), obj).catch(e => console.error('save', coll, obj.id, e)); }
 function del(coll, id){ deleteDoc(doc(db, coll, id)).catch(e => console.error('del', coll, id, e)); }
 
+const rows = snap => snap.docs.map(d => ({ ...d.data(), id:d.id }));
+
+// 어드민용. 학생 전체의 명단, 제출물, 성적까지 읽는다. 보안 규칙이 로그인한 교사에게만 연다.
 export async function loadCore(){
   const C = COLLECTIONS;
-  const [ys, cs, ss, rs, cls, ls, subs, grs, mas, nts, gen, grc, sjs, nrd, ncm, nbn, mct, mcf, hol] = await Promise.all([
-    getDocs(collection(db, C.schoolYears)),
-    getDocs(collection(db, C.courses)),
+  const [, ss, rs, subs, grs, mct] = await Promise.all([
+    loadPublic(),
     getDocs(collection(db, C.courseStudents)),
     getDocs(collection(db, C.courseRoster)),
-    getDocs(collection(db, C.courseLessons)),
-    getDocs(collection(db, C.lessons)),
     getDocs(collection(db, C.courseSubmissions)),
     getDocs(collection(db, C.courseGrades)),
+    getDocs(collection(db, C.mileageCerts)).catch(() => ({ docs: [] })),
+  ]);
+  DEMO.students     = rows(ss);
+  DEMO.roster       = rows(rs);
+  DEMO.submissions  = rows(subs);
+  DEMO.grades       = rows(grs);
+  DEMO.mileageCerts = rows(mct);
+}
+
+// 학생 화면용. 서버가 준 본인 자료를 넣는다. 로그아웃하면 null로 비운다.
+export function setStudentData(data){
+  DEMO.students     = data?.students || [];
+  DEMO.grades       = data?.grades || [];
+  DEMO.mileageCerts = data?.certs || [];
+}
+
+// 누구나 읽어도 되는 것만 읽는다. 학생 화면(index.js)과 슬라이드(slide.html)는 이것만 부른다.
+export async function loadPublic(){
+  const C = COLLECTIONS;
+  const [ys, cs, cls, ls, mas, nts, gen, grc, sjs, nrd, ncm, nbn, mcf, hol] = await Promise.all([
+    getDocs(collection(db, C.schoolYears)),
+    getDocs(collection(db, C.courses)),
+    getDocs(collection(db, C.courseLessons)),
+    getDocs(collection(db, C.lessons)),
     getDocs(collection(db, C.missionApps)),
     getDocs(collection(db, C.notices)),
     getDoc(doc(db, 'hoclass_settings', 'general')),
@@ -333,28 +357,21 @@ export async function loadCore(){
     getDocs(collection(db, C.noticeReads)).catch(() => ({ docs: [] })),
     getDocs(collection(db, C.noticeComments)).catch(() => ({ docs: [] })),
     getDocs(collection(db, C.noticeBans)).catch(() => ({ docs: [] })),
-    // 열공 마일리지(인증, 과목별 설정). 규칙 미배포여도 로드를 깨지 않게 각각 catch.
-    getDocs(collection(db, C.mileageCerts)).catch(() => ({ docs: [] })),
+    // 열공 마일리지 과목별 설정. 못 읽어도 로드를 깨지 않는다.
     getDocs(collection(db, C.mileageConfig)).catch(() => ({ docs: [] })),
     // 공휴일 목록(인증 시간대 게이트가 쓴다). 못 읽어도 기본 목록으로 돈다.
     loadHolidays(db, { doc, getDoc }),
   ]);
-  const rows = snap => snap.docs.map(d => ({ ...d.data(), id:d.id }));
   DEMO.years       = rows(ys).sort((a,b) => b.year - a.year);
   DEMO.courses     = rows(cs);
-  DEMO.students    = rows(ss);
-  DEMO.roster      = rows(rs);
   DEMO.courseLessons = rows(cls);
   DEMO.lessons     = rows(ls);
-  DEMO.submissions = rows(subs);
-  DEMO.grades      = rows(grs);
   DEMO.missionApps = rows(mas);
   DEMO.notices     = rows(nts);
   DEMO.subjects    = rows(sjs);
   DEMO.noticeReads = rows(nrd);
   DEMO.noticeComments = rows(ncm);
   DEMO.noticeBans  = rows(nbn);
-  DEMO.mileageCerts  = rows(mct);
   DEMO.mileageConfig = rows(mcf);
   HOLIDAYS = Array.isArray(hol) ? hol : HOLIDAYS;
   siteTexts       = gen.exists() ? (gen.data().texts || {}) : {};
@@ -1880,46 +1897,9 @@ export function setCommentBan(studentNo, on){
   else { DEMO.noticeBans = DEMO.noticeBans.filter(b => b.id !== id); del(COLLECTIONS.noticeBans, id); }
 }
 
-/* ── 학생 로그인: 학번, 이름, 비밀번호 (선생님 지시 2026-10-28) ──────────────────
-   Firebase Auth를 쓰지 않는다(2026-10-23 결정). course_auth 문서 { pw, courseId }를
-   학년도_학번 id로 두고, 로그인 때만 그 한 건을 읽는다(통째로 불러오지 않는다).
-   처음 온 학생(그 문서가 없음)은 비밀번호를 만드는 쪽으로, 그다음부터는
-   비밀번호를 맞혀야 들어오는 쪽으로 index.js가 나눠 보낸다.
-
-   필드 이름과 문서 모양은 hoistory의 firestore.rules가 이미 정해 둔 것을 그대로 따른다
-   (create 전용, hoistory/firestore.rules 506~516행): `keys().hasOnly(['pw','courseId'])`,
-   `pw`는 `^[0-9a-f]{64}$`, `onYearRoster(id, courseId)`가 그 학번이 courseId 강의실
-   명단(course_students)에 있고 그 강의실이 이 학년도인지를 본다. 필드 이름이나 모양을
-   바꾸면 규칙에 막혀 학생이 비밀번호를 아예 못 만든다. */
-async function sha256Hex(text){
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
-// 그 학년도에 든 강의실 중 한 곳이라도 명단 이름이 같으면 통과
-export function matchesRosterName(year, studentNo, name){
-  const nm = String(name ?? '').trim(); if (!nm) return false;
-  return getCoursesOfStudent(year, studentNo)
-    .some(c => DEMO.students.find(s => s.courseId === c.id && s.studentNo === studentNo)?.name === nm);
-}
-export async function getAuthRecord(year, studentNo){
-  const snap = await getDoc(doc(db, COLLECTIONS.courseAuth, `${year}_${studentNo}`));
-  return snap.exists() ? snap.data() : null;
-}
-// 처음 한 번만 만든다(이미 있으면 안 덮어쓴다: 비번 초기화는 어드민의 다음 단계).
-// courseId는 그 학번이 든 강의실 중 아무 곳(규칙은 명단에 있는지만 본다).
-export async function createPassword(year, studentNo, password, courseId){
-  const id = `${year}_${studentNo}`;
-  if (await getAuthRecord(year, studentNo)) throw new Error('이미 비밀번호가 있습니다.');
-  await setDoc(doc(db, COLLECTIONS.courseAuth, id), { pw: await sha256Hex(password), courseId });
-}
-export async function verifyPassword(year, studentNo, password){
-  const rec = await getAuthRecord(year, studentNo);
-  return !!rec && rec.pw === await sha256Hex(password);
-}
-/* 비밀번호 초기화(어드민): course_auth 문서를 지워 학생이 다음 로그인 때 다시 만들게 한다.
-   비밀번호를 잊은 학생을 선생님이 풀어 주는 길이다(2026-10-29: 초기화 살리기).
-   규칙(hoistory/firestore.rules course_auth)이 `allow update, delete: if isAdmin()`이라
-   로그인한 선생님은 지울 수 있다. 혹시 실패하면 화면이 오류를 안내한다. */
+/* 비밀번호 초기화(어드민): course_auth 문서를 지우면 학생이 다음 로그인 때 새로 만든다.
+   로그인해 둔 기기도 다 풀린다(서버가 비밀번호 문서의 도장을 견준다).
+   만들고 확인하는 것은 서버 함수가 한다(shared/student-api.js). */
 export async function resetPassword(year, studentNo){
   await deleteDoc(doc(db, COLLECTIONS.courseAuth, `${year}_${studentNo}`));
 }

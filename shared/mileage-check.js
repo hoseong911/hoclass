@@ -14,37 +14,13 @@
 //   - 공부 범위: 그 과목의 '중학교 교과 내용'(역사면 역사, 사회면 사회)이면 전부 인정(느슨).
 //               캡처·인강/유튜브 영상 시청만 반려하고, 교과가 분명치 않으면 보류.
 //   - 글자 수: 공부 내용·느낀 점 각 30자 이상(제출 때 막지만 여기서도 확인해 표에 표시).
-// 중복(사진 재사용·글 복붙)은 코드가 기존 인증과 대 봐서 보류로 돌린다.
+// 중복(사진 재사용, 글 복붙)은 서버가 기존 인증과 대 보고(hoistory/functions/hoclass.js의 mileageDup) 보류로 돌린다.
 // 자동 검증에 실패하면(네트워크·API) 떨어뜨리지 않고 보류로 둬서 교사가 본다.
 
 import { CLAUDE_PROXY_URL } from './util.js?v=20261028f';
 
-const DUP_PHOTO_BITS = 6;    // 평균해시 해밍거리 이 이하면 같은 사진으로 본다(64비트 중)
-const DUP_TEXT_SIM   = 0.82; // 3-그램 자카드 유사도 이 이상이면 같은 글로 본다
 const DATE_TOLER_DAY = 0;    // 사진 날짜가 오늘과 이 날수까지만 통과(0 = 오늘만). 게이트가 KST 당일만 열린다
 const MIN_CHARS      = 30;   // 공부 내용·느낀 점 각 최소 글자 수
-
-/* 평균 해시(aHash) 해밍거리. 두 16진수 문자열의 비트 차이 수.
-   한쪽이 비었거나 길이가 다르면 비교 불가(Infinity)로 둬서 중복으로 안 센다. */
-export function photoHamming(a, b){
-  if (!a || !b || a.length !== b.length) return Infinity;
-  let d = 0;
-  for (let i = 0; i < a.length; i++){
-    let x = (parseInt(a[i], 16) ^ parseInt(b[i], 16)) & 0xf;
-    while (x){ d += x & 1; x >>= 1; }
-  }
-  return d;
-}
-
-/* 글 유사도: 공백·문장부호를 걷고 3글자씩 묶어(자카드) 비교. 짧은 글은 0으로 둔다. */
-export function textSim(a, b){
-  const norm = s => String(s || '').toLowerCase().replace(/[\s\p{P}]/gu, '');
-  const tri = s => { const g = new Set(); for (let i = 0; i < s.length - 2; i++) g.add(s.slice(i, i + 3)); return g; };
-  const A = tri(norm(a)), B = tri(norm(b));
-  if (A.size < 3 || B.size < 3) return 0;
-  let inter = 0; A.forEach(g => { if (B.has(g)) inter++; });
-  return inter / (A.size + B.size - inter);
-}
 
 /* 사진에서 AI가 읽어 온 날짜 글자를 YYYY-MM-DD로 정규화. 연도가 없으면 오늘 연도를 쓴다.
    못 읽으면 null. 시각·요일 따위는 무시한다. */
@@ -74,30 +50,25 @@ const yn = v => (['yes', 'no', 'unsure'].includes(v) ? v : 'unsure');
      today        : 오늘 YYYY-MM-DD (KST)
      photoBase64  : data URL 접두 없는 base64, mediaType : 'image/jpeg' 등
      content, feeling : 학생이 쓴 공부 내용·느낀 점(이미 trim됨)
-     photoHash    : 이 사진의 aHash(중복 비교용)
      scopeNote    : 교사 메모(있으면 프롬프트에 실마리로 넘긴다)
      subject, grade : 과목·학년(프롬프트 교과 판정용)
-     existingCerts: 같은 과목 기존 인증 [{ date, studentNo, content, photoHash }] (중복 비교용) */
+     dup          : 서버가 가린 중복('photo' | 'text' | '') */
 export async function verifyMileageCert(opts){
   const {
     today, photoBase64, mediaType = 'image/jpeg', content = '', feeling = '',
-    photoHash = '', scopeNote = '', subject = '', grade = '',
-    existingCerts = [], studentNo = '',
+    scopeNote = '', subject = '', grade = '', dup = '',
   } = opts;
   const checks = {};
   checks.charOk = String(content).trim().length >= MIN_CHARS && String(feeling).trim().length >= MIN_CHARS;
 
-  // 1) 중복(코드): 다른 날·다른 학생의 인증과 사진이 같거나 글이 거의 같으면 보류.
-  for (const e of existingCerts){
-    if (e.date === today && String(e.studentNo) === String(studentNo)) continue; // 같은 자리는 덮어쓰기(내 오늘 것)
-    if (photoHash && photoHamming(photoHash, e.photoHash) <= DUP_PHOTO_BITS){
-      checks.dupPhoto = true;
-      return { result:'pending', reason:'이전에 올린 사진과 거의 같아요. 오늘 공부한 사진으로 다시 올려 주세요.', checks, photoDate:'' };
-    }
-    if (content && textSim(content, e.content) >= DUP_TEXT_SIM){
-      checks.dupText = true;
-      return { result:'pending', reason:'이전에 쓴 내용과 거의 같아요. 오늘 공부한 내용을 적어 주세요.', checks, photoDate:'' };
-    }
+  // 1) 중복: 다른 날·다른 학생의 인증과 사진이 같거나 글이 거의 같으면 보류.
+  if (dup === 'photo'){
+    checks.dupPhoto = true;
+    return { result:'pending', reason:'이전에 올린 사진과 거의 같아요. 오늘 공부한 사진으로 다시 올려 주세요.', checks, photoDate:'' };
+  }
+  if (dup === 'text'){
+    checks.dupText = true;
+    return { result:'pending', reason:'이전에 쓴 내용과 거의 같아요. 오늘 공부한 내용을 적어 주세요.', checks, photoDate:'' };
   }
 
   // 2) AI: 먼저 묘사 → 판정 항목(JSON). 날짜는 글자만 읽고, 교과 여부·공부 흔적만 가린다.

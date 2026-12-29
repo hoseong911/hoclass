@@ -9,12 +9,13 @@
 //  - 학생은 폰과 패드로 들어온다. 화면은 모바일과 PC가 같은 것을 쓴다
 //  - 개념노트(강의 슬라이드)만 예외로 새 탭 전체화면으로 연다
 //
-// 지금은 데모 데이터로 돈다(model.js). 로그인도 데모: 학번만 맞으면 입장.
+// 본인 자료는 서버 함수가 비밀번호를 확인하고 준다(shared/student-api.js).
 // 규칙: 인라인 onclick/window 노출 없이 data-act + 이벤트 위임. 상태는 state 하나.
 
-import * as M from './model.js?v=20261108b';
+import * as M from './model.js?v=20261229a';
 import { icon } from './shared/icons.js?v=20261102a';
-import { verifyMileageCert } from './shared/mileage-check.js?v=20261108b';
+import { verifyMileageCert } from './shared/mileage-check.js?v=20261229a';
+import { studentApi } from './shared/student-api.js?v=20261229a';
 
 const YEAR = 2027;
 const $app = document.getElementById('app');
@@ -22,6 +23,7 @@ const $app = document.getElementById('app');
 const state = {
   view: 'login',          // login | rooms | home | menu | lesson | part
   sno: '', name: '',
+  token: '',              // 서버가 준 입장표. 본인 자료를 받을 때 낸다
   courseId: null,
   lessonId: null,         // 강의 보기에서 고른 강의
   partKey: null,          // 보고 있는 칸
@@ -33,7 +35,7 @@ const state = {
   loginStep: 'check',     // 'check'(학번, 이름, 비밀번호) | 'setup'(첫 접속: 비밀번호 만들기)
   loginErr: '',           // 지금 보일 빨간 오류 문구(없으면 '')
   loginBusy: false,       // Firestore 확인 중: 중복 제출 막기
-  pending: null,          // setup으로 넘어갈 때 쥐고 있는 { sno, name, courseId }
+  pending: null,          // setup으로 넘어갈 때 쥐고 있는 { sno, name }
   formSno: '', formName: '',  // 오류로 다시 그릴 때도 학번, 이름은 남겨 둔다(비밀번호만 새로 친다)
 
   // 형성평가: 한 문제씩 푼다. { lessonId, idx, result:{given,correct}|null }
@@ -46,7 +48,7 @@ const state = {
   mlEdit: false,          // 오늘 인증이 있어도 '다시 올리기'로 폼을 열었는가
 
   // 자동 로그인 (선생님 지시 2026-10-30)
-  saved: null,            // 이 기기에 저장된 학생 { sno, name } (없으면 null)
+  saved: null,            // 이 기기에 저장된 학생 { sno, name, token } (없으면 null)
   formAuto: true,         // 로그인 폼의 자동 로그인 체크 상태(오류로 다시 그려도 남긴다)
 };
 
@@ -56,27 +58,30 @@ const state = {
 
    세션(sessionStorage): 이 탭에서 로그인한 학생. 새로고침하면 다시 묻지 않고 그대로 들어간다.
    기기(localStorage): 자동 로그인을 켜 두면 다음에 와서 [저장된 정보로 입장하기] 한 번으로 들어간다.
-     2026과 같이 이때 비밀번호를 다시 묻지 않는다. 학생 본인 기기에 켠 것이기 때문이다.
+     2026과 같이 이때 비밀번호를 다시 묻지 않는다. 대신 저장해 둔 입장표(token)를 서버가 확인한다.
+     학번과 이름만으로는 들어갈 수 없다.
      로그아웃은 세션만 지우고 기기에 저장한 것은 남긴다(그래서 로그아웃하면 저장 카드가 보인다).
      [다른 학생으로 로그인]을 누르면 기기에서 지운다.
 
    키 이름은 shared/lms-session.js의 규약과 똑같아야 한다. 미션 앱이 이 키들로 학생을 알아내므로
    한쪽을 고치면 다른 쪽도 고친다. 강의실(lms_cid)은 세션에만 둔다(규약 그대로). */
-const SS = { sid:'lms_sid', sname:'lms_sname', cid:'lms_cid', year:'lms_year' };
-const LS = { sid:'lms_autosave_sid', sname:'lms_autosave_sname', year:'lms_autosave_year' };
+const SS = { sid:'lms_sid', sname:'lms_sname', cid:'lms_cid', year:'lms_year', token:'lms_token' };
+const LS = { sid:'lms_autosave_sid', sname:'lms_autosave_sname', year:'lms_autosave_year', token:'lms_autosave_token' };
 
 // 사생활 보호 모드나 저장 공간이 꽉 찬 기기에서는 읽기만 해도 예외가 난다.
 function stGet(store, key){ try { return store.getItem(key) || ''; } catch (e) { return ''; } }
 function stSet(store, key, val){ try { store.setItem(key, val); } catch (e) {} }
 function stDel(store, key){ try { store.removeItem(key); } catch (e) {} }
 
-// 이 기기에 저장된 학생. 둘 다 있어야 쓴다.
+// 이 기기에 저장된 학생. 셋 다 있어야 쓴다.
 function readSaved(){
   const sno = stGet(localStorage, LS.sid).trim();
   const name = stGet(localStorage, LS.sname).trim();
-  return (sno && name) ? { sno, name } : null;
+  const token = stGet(localStorage, LS.token);
+  return (sno && name && token) ? { sno, name, token } : null;
 }
-function writeSaved(sno, name){
+function writeSaved(sno, name, token){
+  stSet(localStorage, LS.token, token);
   stSet(localStorage, LS.sid, sno); stSet(localStorage, LS.sname, name);
   stSet(localStorage, LS.year, String(YEAR));
 }
@@ -84,50 +89,52 @@ function forgetSaved(){ for (const k of Object.values(LS)) stDel(localStorage, k
 
 // 로그인을 통과한 뒤 들어가는 단 하나의 문. 세션에 남기고 강의실 고르기로 보낸다.
 // remember가 true면 기기에도 저장하고, false면 기기에서 지운다(체크를 풀고 로그인한 경우).
-function enterStudent(sno, name, remember){
-  state.sno = sno; state.name = name; state.courseId = null;
+function enterStudent(data, token, remember){
+  const { sno, name } = data.student;
+  M.setStudentData(data);
+  state.sno = sno; state.name = name; state.token = token; state.courseId = null;
+  stSet(sessionStorage, SS.token, token);
   stSet(sessionStorage, SS.sid, sno); stSet(sessionStorage, SS.sname, name);
   stSet(sessionStorage, SS.year, String(YEAR)); stDel(sessionStorage, SS.cid);
-  if (remember) writeSaved(sno, name); else if (remember === false) forgetSaved();
+  if (remember) writeSaved(sno, name, token); else if (remember === false) forgetSaved();
   state.saved = readSaved();
   state.formSno = ''; state.formName = ''; state.loginErr = ''; state.loginStep = 'check';
   state.view = 'rooms'; render();
 }
 
 // ── 부트 가드 ──
-// Firestore를 먼저 읽고 화면을 연다. 이게 없으면 메모리가 빈 채로 로그인을 판정해
-// 맞는 학번을 넣어도 "그 학번으로 든 강의실이 없다"가 된다.
+// 강의와 공지처럼 모두에게 열린 것과, 이 탭에 로그인이 남아 있으면 본인 자료까지 받고 화면을 연다.
 async function boot(){
   const ok = getComputedStyle(document.documentElement).getPropertyValue('--lms-css-ok').trim() === '1';
   if (!ok){ document.getElementById('boot').textContent = '화면을 불러오지 못했습니다. 새로고침해 주세요.'; return; }
   try {
-    await M.loadCore();
+    await Promise.all([M.loadPublic(), restoreLogin()]);
   } catch (e) {
-    console.error('loadCore', e);
+    console.error('boot', e);
     document.getElementById('boot').textContent = '자료를 불러오지 못했습니다. 새로고침해 주세요.';
     return;
   }
   document.title = M.getText('browserTitle');
   document.documentElement.classList.add('lms-ready');
   $app.hidden = false;
-  restoreLogin();
   render();
 }
 
-/* 들어올 때 로그인을 되살린다. 명단은 loadCore 뒤에야 메모리에 있으므로 여기서 본다.
-   1) 이 탭에 로그인이 남아 있으면(새로고침) 바로 강의실 고르기로 들어간다
+/* 들어올 때 로그인을 되살린다.
+   1) 이 탭에 로그인이 남아 있으면(새로고침) 서버가 입장표를 확인하고 바로 강의실 고르기로 들어간다
    2) 아니면 기기에 저장된 학생이 있는지만 봐 둔다(로그인 화면이 저장 카드를 그린다) */
-function restoreLogin(){
-  const sno = stGet(sessionStorage, SS.sid).trim();
-  const name = stGet(sessionStorage, SS.sname).trim();
-  if (sno && name && M.getCoursesOfStudent(YEAR, sno).length){
-    state.sno = sno; state.name = name;
-    state.saved = readSaved();
-    state.view = 'rooms';
-    return;
+async function restoreLogin(){
+  const token = stGet(sessionStorage, SS.token);
+  if (token){
+    try {
+      const data = await studentApi('me', { token });
+      M.setStudentData(data);
+      state.sno = data.student.sno; state.name = data.student.name; state.token = token;
+      state.view = 'rooms';
+    } catch (e){ if (e.code !== 'SESSION') throw e; }
   }
-  // 명단에서 빠진 학번이 세션에 남아 있으면 지운다(다음 새로고침에서 또 되살리지 않게)
-  if (sno || name) for (const k of Object.values(SS)) stDel(sessionStorage, k);
+  // 풀린 로그인이 세션에 남아 있으면 지운다(미션 앱이 그 학생으로 알지 않게)
+  if (!state.sno) for (const k of Object.values(SS)) stDel(sessionStorage, k);
   state.saved = readSaved();
 }
 
@@ -178,16 +185,17 @@ async function updatePwHint(){
   const pwEl = document.getElementById('f-pw'); if (!pwEl) return;
   const sno = (document.getElementById('f-sno')?.value || '').trim();
   const name = (document.getElementById('f-name')?.value || '').trim();
-  // 둘 다 채워졌고 명단과 맞을 때만 조회한다(아니면 기본값 그대로)
-  if (!sno || !name || !M.getCoursesOfStudent(YEAR, sno).length
-      || !M.matchesRosterName(YEAR, sno, name)){ pwEl.placeholder = '비밀번호'; return; }
+  if (!sno || !name){ pwEl.placeholder = '비밀번호'; return; }
   const my = ++pwHintToken;
   try {
-    const rec = await M.getAuthRecord(YEAR, sno);
+    const { hasPw } = await studentApi('check', { year:YEAR, sno, name });
     if (my !== pwHintToken) return;                 // 그 사이 또 바뀌었으면 버린다
     const el = document.getElementById('f-pw');       // 다시 그렸을 수 있으니 다시 찾는다
-    if (el) el.placeholder = rec ? '비밀번호를 입력하세요' : '비밀번호를 설정하세요';
-  } catch { /* 못 읽으면 기본 안내 그대로 둔다 */ }
+    if (el) el.placeholder = hasPw ? '비밀번호를 입력하세요' : '비밀번호를 설정하세요';
+  } catch {   // 명단과 안 맞거나 못 읽으면 기본 안내로 둔다
+    const el = document.getElementById('f-pw');
+    if (el && my === pwHintToken) el.placeholder = '비밀번호';
+  }
 }
 
 // 이 기기에 저장된 학생이 있을 때(자동 로그인을 켜 두고 간 경우). 비밀번호를 다시 묻지 않는다.
@@ -570,14 +578,12 @@ async function submitMileage(){
   const subject = c.subject, today = M.mileageToday(), draft = state.mlDraft;
   state.mlBusy = true; render();
 
-  const existing = M.getMileageCerts(subject)
-    .map(x => ({ date:x.date, studentNo:x.studentNo, content:x.content, photoHash:x.photoHash }));
   let v;
   try {
+    const { dup } = await studentApi('mileageDup', { token:state.token, subject, content, photoHash:draft.hash });
     v = await verifyMileageCert({
       today, photoBase64:draft.base64, mediaType:draft.mediaType, content, feeling,
-      photoHash:draft.hash, scopeNote:M.mileageScopeNote(subject),
-      subject, grade:c.grade, existingCerts:existing, studentNo:state.sno,
+      scopeNote:M.mileageScopeNote(subject), subject, grade:c.grade, dup,
     });
   } catch (e){
     v = { result:'pending', reason:'지금은 자동 확인을 못 했어요. 선생님이 직접 확인할게요.', checks:{}, photoDate:'' };
@@ -763,6 +769,24 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Enter' && e.target.id === 'ncm-input'){ e.preventDefault(); submitNoticeComment(state.noticeId); }
 });
 
+// 서버가 돌려준 까닭마다 보여 줄 문구
+const LOGIN_ERR = {
+  NO_ROOM:  '학번에 해당하는 강의실이 개설되지 않았습니다.',
+  NAME:     '이름이 학생 명단과 일치하지 않습니다.',
+  PW_EMPTY: '비밀번호를 입력하시길 바랍니다.',
+  PW_WRONG: '비밀번호가 일치하지 않습니다.',
+  PW_SHORT: '비밀번호는 4자 이상이어야 합니다.',
+  HAS_PW:   '이미 비밀번호가 있습니다. 비밀번호를 입력하시길 바랍니다.',
+  LOCKED:   '비밀번호를 여러 번 잘못 입력했습니다. 10분 뒤에 다시 시도하시길 바랍니다.',
+  SESSION:  '저장된 정보로 입장할 수 없습니다. 다시 로그인하시길 바랍니다.',
+};
+function loginFailed(where, e){
+  if (!LOGIN_ERR[e.code]) console.error(where, e);
+  state.loginBusy = false;
+  state.loginErr = LOGIN_ERR[e.code] || '연결이 원활하지 않습니다.';
+  render();
+}
+
 // ── 이벤트 위임 ──
 $app.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
@@ -775,26 +799,17 @@ $app.addEventListener('click', e => {
       state.formSno = sno; state.formName = name;   // 오류로 다시 그려도 학번, 이름은 남긴다
       // 체크 상태는 지금 읽어 둔다. 다시 그리면 DOM이 사라지고, 비밀번호 생성 화면에도 이 칸이 없다
       state.formAuto = document.getElementById('f-auto')?.checked !== false;
-      const rooms = M.getCoursesOfStudent(YEAR, sno);
-      if (!rooms.length){ state.loginErr = '학번에 해당하는 강의실이 개설되지 않았습니다.'; render(); return; }
-      if (!M.matchesRosterName(YEAR, sno, name)){ state.loginErr = '이름이 학생 명단과 일치하지 않습니다.'; render(); return; }
+      if (!sno){ state.loginErr = LOGIN_ERR.NO_ROOM; render(); return; }
       state.loginBusy = true; state.loginErr = ''; render();
       (async () => {
         try {
-          const rec = await M.getAuthRecord(YEAR, sno);
-          if (!rec){   // 첫 접속: 비밀번호를 아직 안 만들었다
-            state.loginBusy = false; state.pending = { sno, name, courseId: rooms[0].id };
-            state.loginStep = 'setup'; render(); return;
-          }
-          if (!pw){ state.loginBusy = false; state.loginErr = '비밀번호를 입력하시길 바랍니다.'; render(); return; }
-          const ok = await M.verifyPassword(YEAR, sno, pw);
+          const data = await studentApi('login', { year:YEAR, sno, name, pw, remember:state.formAuto });
           state.loginBusy = false;
-          if (!ok){ state.loginErr = '비밀번호가 일치하지 않습니다.'; render(); return; }
-          enterStudent(sno, name, state.formAuto);
-        } catch (e) {
-          console.error('login', e);
-          state.loginBusy = false; state.loginErr = '연결이 원활하지 않습니다.'; render();
-        }
+          if (data.setup){   // 첫 접속: 비밀번호를 아직 안 만들었다
+            state.pending = { sno, name }; state.loginStep = 'setup'; render(); return;
+          }
+          enterStudent(data, data.token, state.formAuto);
+        } catch (e) { loginFailed('login', e); }
       })();
       break;
     }
@@ -807,30 +822,37 @@ $app.addEventListener('click', e => {
       state.loginBusy = true; state.loginErr = ''; render();
       (async () => {
         try {
-          await M.createPassword(YEAR, state.pending.sno, pw1, state.pending.courseId);
           const { sno, name } = state.pending;
+          const data = await studentApi('setup', { year:YEAR, sno, name, pw:pw1, remember:state.formAuto });
           state.pending = null; state.loginBusy = false;
-          enterStudent(sno, name, state.formAuto);
+          enterStudent(data, data.token, state.formAuto);
         } catch (e) {
-          console.error('setup-pw', e);
-          state.loginBusy = false; state.loginErr = '연결이 원활하지 않습니다.'; render();
+          // 그 사이 다른 기기에서 비밀번호를 만들었으면 로그인 화면으로 돌려보낸다
+          if (e.code === 'HAS_PW'){ state.pending = null; state.loginStep = 'check'; }
+          loginFailed('setup-pw', e);
         }
       })();
       break;
     }
-    // 저장된 정보로 입장. 명단이 바뀌어 더는 맞지 않으면 저장한 것을 지우고 폼으로 돌아간다
+    // 저장된 정보로 입장. 비밀번호가 초기화됐거나 명단이 바뀌었으면 저장한 것을 지우고 폼으로 돌아간다
     case 'saved-enter': {
-      const { sno, name } = state.saved || {};
-      if (!sno) return;
-      if (!M.getCoursesOfStudent(YEAR, sno).length || !M.matchesRosterName(YEAR, sno, name)){
-        forgetSaved(); state.saved = null; state.formAuto = true;
-        state.loginErr = '저장된 정보로 입장할 수 없습니다. 다시 로그인하시길 바랍니다.';
-        render(); return;
-      }
-      enterStudent(sno, name, true);
+      const { token } = state.saved || {};
+      if (!token || state.loginBusy) return;
+      state.loginBusy = true; state.loginErr = '';
+      (async () => {
+        try {
+          const data = await studentApi('me', { token });
+          state.loginBusy = false;
+          enterStudent(data, token, true);
+        } catch (e) {
+          if (e.code === 'SESSION'){ forgetSaved(); state.saved = null; state.formAuto = true; }
+          loginFailed('saved-enter', e);
+        }
+      })();
       break;
     }
     case 'saved-other':
+      studentApi('logout', { token:state.saved?.token }).catch(() => {});
       forgetSaved();
       state.saved = null; state.loginErr = ''; state.formAuto = true;
       render(); break;
@@ -840,8 +862,10 @@ $app.addEventListener('click', e => {
 
     // 로그아웃은 이 탭의 세션만 지운다. 기기에 저장한 것은 남기므로 저장 카드가 다시 보인다
     case 'logout':
+      if (state.token && state.token !== readSaved()?.token) studentApi('logout', { token:state.token }).catch(() => {});
+      M.setStudentData(null);
       for (const k of Object.values(SS)) stDel(sessionStorage, k);
-      Object.assign(state, { view:'login', sno:'', name:'', courseId:null, noticeAll:false, noticeId:null,
+      Object.assign(state, { view:'login', sno:'', name:'', token:'', courseId:null, noticeAll:false, noticeId:null,
         loginStep:'check', loginErr:'', loginBusy:false, pending:null, formSno:'', formName:'', fm:null,
         saved: readSaved() });
       render(); break;

@@ -72,14 +72,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--navy);color:#fff
 </div>
 
 <script type="module">
-import * as M from './model.js?v=20261101h';
+import * as M from './model.js?v=20261229a';
 import { SLIDE_AXIS, lessonBadge } from './shared/slide-axis.js?v=20261101f';
 import { buildSlides, renderSlide, stepForward, stepBack, stepsLeft, showAllSteps } from './slide-deck.js?v=20261101l';
 
 const q = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
 
-await M.loadCore();
+await M.loadPublic();
 // 디자인 탭에서 정한 글자 크기를 슬라이드에 건다(전체 공통). slide-deck.css의 --fs-* 기본값을 덮어쓴다
 { const css = M.designCss();
   if (css){ const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st); } }
