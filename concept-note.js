@@ -1550,7 +1550,7 @@ function ceRenderContentLines(target) {
           </div>
           ${line.videoId
             ? `<div style="padding:8px 12px"><img src="https://img.youtube.com/vi/${line.videoId}/mqdefault.jpg" style="max-height:120px;border-radius:6px;border:1px solid var(--cborder)"></div>`
-            : `<div style="padding:10px 12px;color:var(--stone);font-size:13px">유효한 유튜브 URL을 입력하면 미리보기가 뜹니다.</div>`}
+            : ''}
         </div>`;
     }
     if (group.type === 'slide-group') {
@@ -1593,7 +1593,7 @@ function ceRenderContentLines(target) {
         // 본문 내용: 행 나열은 행들, 그 외(사료, 연표 등)는 형식 편집기. 어느 형식이든 래퍼+우측 세로 액션바는 동일.
         const contentInner = fmt !== 'rows'
           ? ceFormatPanelBody(target, divIdx, div)
-          : (rowIndices.length ? rowIndices.map(rowInner).join('') : `<div class="cl-norow-hint">내용이 없는 페이지입니다. 행을 추가합니다.</div>`);
+          : (rowIndices.length ? rowIndices.map(rowInner).join('') : `<div class="cl-norow-hint">내용이 없는 페이지입니다.</div>`);
         const bodyHtml = `<div class="cl-slide-row cl-slide-special"><div class="cl-special-editor">${contentInner}</div></div>`;
         const pageHandle = slides.length > 1 ? `<span class="cl-handle cl-page-handle" title="페이지 순서 변경">⋮⋮</span>` : '';
         const imgLayout = div.imgLayout || 'right';
@@ -2436,7 +2436,7 @@ async function ceHandleFileUpload(file) {
     if (area) area.style.display = '';
     const prevBtn2 = document.getElementById('ce-preview-btn');
     if (prevBtn2) prevBtn2.style.display = '';
-    if (statusEl) statusEl.textContent = '만들었습니다. 내용을 확인하고 저장하세요.';
+    if (statusEl) statusEl.textContent = '만들었습니다.';
   } catch (e) {
     if (statusEl) statusEl.textContent = '';
     notify('강의를 만들지 못했습니다. ' + e.message);

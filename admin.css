@@ -668,7 +668,6 @@ label.checkline{cursor:pointer}   /* 강의 라이브러리의 강의실 연결 
 .m-card:hover{border-color:var(--accent);background:var(--accent-fade)}
 .m-card-i{display:inline-grid;color:var(--accent)}
 .m-card-t{font-size:var(--fs-body);font-weight:600}
-.m-card-s{font-size:var(--fs-meta);color:var(--sub);line-height:1.5}
 @media (max-width:560px){ .m-pick{flex-direction:column} }
 
 /* 생성 팝업: 세그먼트로 무엇을 만들지 고르고, 폼은 팝업 안에서만 */
@@ -747,7 +746,6 @@ label.checkline{cursor:pointer}   /* 강의 라이브러리의 강의실 연결 
   color:var(--ink);background:transparent;overflow-y:auto;overflow-wrap:break-word}
 .nt-body:focus{outline:none;border-color:var(--accent)}
 /* 빈 칸 안내 글(입력 칸의 placeholder와 같은 구실). contenteditable에는 placeholder가 없다 */
-.nt-body:empty::before{content:attr(data-ph);color:var(--sub)}
 
 .sel-full{width:100%}
 .m-label{font-size:var(--fs-meta);color:var(--sub);font-weight:600;margin-top:6px}

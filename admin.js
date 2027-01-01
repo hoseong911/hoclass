@@ -331,7 +331,7 @@ function pageRooms(){
   // 학년도·과목 추가는 일반 설정으로 옮겼다(선생님 지시 2026-11-01). 강의실 추가는 아래 상세의 추가 단추.
   if (!years.length)
     return `<div class="pagehead"><h2>${esc(M.menuName('rooms'))}</h2></div>
-      <div class="empty">학년도가 없습니다. 일반 설정에서 학년도를 먼저 만드세요.</div>`;
+      <div class="empty">학년도가 없습니다.</div>`;
 
   const courses = M.getCourses(state.year);
 
@@ -808,7 +808,7 @@ function scoreSettingPanel(rooms){
   const fbItems = fbList.map((t, i) => `<div class="row selrow ${i===state.fbSel?'on':''}" data-act="sc-fb-sel" data-i="${i}">
       <span class="grow"><span class="t">${t.label ? esc(t.label) : '(이름 없음)'}</span></span>
       <button class="ib ib-sm ib-danger" data-act="sc-fb-del" data-i="${i}" title="삭제" aria-label="삭제">${icon('trash-2',14)}</button>
-    </div>`).join('') || '<div class="empty">템플릿이 없습니다. 추가하세요.</div>';
+    </div>`).join('') || '<div class="empty">템플릿이 없습니다.</div>';
   const fbSel = state.fbSel != null ? fbList[state.fbSel] : null;
   /* 추가와 저장 단추를 둘 다 목록 제목 옆에 둔다(선생님 지시 2026-11-08).
      저장 하나가 급간 표와 피드백 템플릿을 같이 쓴다(둘이 같은 settings/grade 문서라, 전에
@@ -820,7 +820,7 @@ function scoreSettingPanel(rooms){
   const fbDetail = `<div class="sectionlabel">세부 내용</div>${fbSel
     ? `<input class="f" id="sc-fb-label" value="${esc(fbSel.label)}" aria-label="템플릿 이름">
        <textarea class="f fbtmpl" id="sc-fb-detail" rows="6" aria-label="세부 내용">${esc(fbSel.detail)}</textarea>`
-    : `<div class="empty">왼쪽에서 항목을 고르거나 추가하세요.</div>`}`;
+    : ''}`;
 
   // 급간 표는 가운데 정렬(선생님 지시 2026-11-08): bandtable-c가 달성률·점수 칸을 모두 중앙으로 민다.
   const bandTable = `<div class="prog-wrap"><table class="prog bandtable bandtable-c">
@@ -1021,7 +1021,7 @@ function openRoomModal(){
   back.className = 'modal-back';
   back.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="강의실 추가">
     <h3>강의실 추가</h3>
-    <p class="m-sub"><b>${esc(state.year)}학년도 · ${esc(subject)}</b></p>
+    <p class="m-sub"><b>${esc(state.year)}학년도 ${esc(subject)}</b></p>
     <div class="m-form"><div class="m-two">
       <div><label class="m-label">학년</label><input class="f" id="r-grade" inputmode="numeric"></div>
       <div><label class="m-label">반</label><input class="f" id="r-class" inputmode="numeric"></div>
@@ -1072,12 +1072,10 @@ function openLessonMakeModal(){
         <div class="m-pick">
           <button class="m-card" data-m="worksheet">
             <span class="m-card-i">${icon('upload',22)}</span>
-            <span class="m-card-t">활동지 올리기</span>
-            <span class="m-card-s">한글 활동지(.hwpx)로 번호와 제목, 내용까지 한 번에</span></button>
+            <span class="m-card-t">활동지 올리기</span></button>
           <button class="m-card" data-m="blank">
             <span class="m-card-i">${icon('file-text',22)}</span>
-            <span class="m-card-t">빈 강의 만들기</span>
-            <span class="m-card-s">번호와 제목만 적고 내용은 콘텐츠에서 채우기</span></button>
+            <span class="m-card-t">빈 강의 만들기</span></button>
         </div>
         <div class="m-acts"><button class="btn-ghost" data-m="cancel">닫기</button></div>`;
       return;
@@ -1085,7 +1083,7 @@ function openLessonMakeModal(){
     modal.innerHTML = `<h3>빈 강의 만들기</h3>
       <div class="m-form">
         <label class="m-label">강의 번호</label>
-        <input class="f" id="lm-num" autocomplete="off" placeholder="1, OT, 수행"
+        <input class="f" id="lm-num" autocomplete="off"
           title="숫자면 N강, OT, 수행 같은 말이면 [OT]로 표시됩니다">
         <label class="m-label">제목</label>
         <input class="f" id="lm-title" autocomplete="off">
@@ -1305,7 +1303,7 @@ function openStudentModal(){
     if (!grade || !classNo || !n || !nm){ err('학년, 반, 번호, 이름을 적어 주세요.'); return; }
     const studentNo = `${grade}${String(classNo).padStart(2,'0')}${String(n).padStart(2,'0')}`;
     const { rooms, added } = M.addStudent({ year:state.year, grade, classNo, studentNo, name:nm });
-    if (!rooms.length){ err('그 반으로 만든 강의실이 없습니다. 먼저 강의실을 만들어 주세요.'); return; }
+    if (!rooms.length){ err('그 반으로 만든 강의실이 없습니다.'); return; }
     state.studentClass = `${grade}${String(classNo).padStart(2,'0')}`;
     toast(`${nm}(${studentNo})을 ${added.length}개 강의실에 등록했습니다.`); close(); render();
   };
@@ -1356,7 +1354,7 @@ function pageLessons(){
     return lessons.map(l => `<div class="row rowlink" data-act="lesson-open" data-id="${l.id}">
         <div class="grow"><div class="t">${lnumTag(l.num)}${esc(l.title)}</div></div>
         <span class="lbadges">${partBadges(l)}</span></div>`).join('')
-      || `<div class="empty">강의가 없습니다. 오른쪽 위 [강의 만들기]를 눌러 시작하세요.</div>`;
+      || `<div class="empty">강의가 없습니다.</div>`;
 
   const l = M.getLesson(state.lessonId);
   if (!l){ state.lessonId = null; return pageLessons(); }
@@ -1421,11 +1419,11 @@ function lessonEditor(l){
   return `<div class="pb-form">
     <div class="row"><div class="t gen-label">강의 번호</div>
       <input class="f w-md" data-act="lesson-num" data-id="${l.id}" value="${esc(l.num || '')}"
-        placeholder="1, OT, 수행" aria-label="강의 번호"
+        aria-label="강의 번호"
         title="숫자면 N강, OT, 수행 같은 말이면 [OT]로 표시됩니다"></div>
     <div class="row"><div class="t gen-label">제목</div>
       <input class="f grow" data-act="lesson-title" data-id="${l.id}" value="${esc(l.title || '')}"
-        placeholder="강의 제목" aria-label="강의 제목"></div>
+        aria-label="강의 제목"></div>
 
     <div class="sectionlabel">강의실 연결 콘텐츠</div>
     ${partsHtml}
@@ -1527,7 +1525,7 @@ function subjectRooms(){
    과목은 머리줄에서 이미 고른 것을 쓰므로 줄 글자에 과목명을 붙이지 않는다. */
 function lessonPlacer(l){
   const rooms = subjectRooms();
-  if (!rooms.length) return `<div class="empty">강의실이 없습니다. 강의실 관리에서 먼저 만드세요.</div>`;
+  if (!rooms.length) return `<div class="empty">강의실이 없습니다.</div>`;
   const links = rooms.map(c => M.findCourseLesson(c.id, l.id)).filter(Boolean);
   const allLinked = links.length === rooms.length;
   const allOpen = links.length > 0 && links.every(cl => cl.isOpen);
@@ -1959,7 +1957,7 @@ function axisEditor(l, ax){
       else { if (!cur){ cur = { bi:-1, items:[] }; pages.push(cur); } cur.items.push({ it, i }); }
     });
     if (!pages.length)
-      return `<div class="placeholder">아직 페이지가 없습니다. 오른쪽 위 ‘페이지’를 눌러 페이지를 먼저 만드세요.</div>`;
+      return `<div class="placeholder">아직 페이지가 없습니다.</div>`;
     const base = slideOffset(l, k);   // 전체 슬라이드 기준 페이지 번호의 시작값
     let qn = 0;   // 문항 번호: 페이지를 넘어 이어 센다(슬라이드 번호와 맞춘다)
     return pages.map((pg, p) => {
@@ -1985,7 +1983,7 @@ function axisEditor(l, ax){
             ${fld('문제', `<textarea class="f grow ta" rows="2" ${set('q')} aria-label="문제">${esc(it.q)}</textarea>`)}
             ${fld('정답', a)}
           </div></div>`;
-      }).join('') || `<div class="placeholder">문항이 없습니다. ‘문제 추가’를 누르세요.</div>`;
+      }).join('') || `<div class="placeholder">문항이 없습니다.</div>`;
       return `<div class="rvpage">
         <div class="rvpage-head"><span class="rvpage-title">${base + p + 1}페이지</span>
           <span class="axitem-sp"></span>
@@ -2001,7 +1999,7 @@ function axisEditor(l, ax){
        (항목 하나가 한 쪽이다). 종류 셋: 사진, 영상, 글. 사진/영상은 주소와 설명, 글은 글 칸이다.
        글은 사료 인용과 같은 세리프 양쪽정렬이되 따옴표는 없다(슬라이드 slide-deck.js 참고). */
     if (!items.length)
-      return `<div class="placeholder">아직 페이지가 없습니다. 오른쪽 위 ‘페이지’를 눌러 추가하세요.</div>`;
+      return `<div class="placeholder">아직 페이지가 없습니다.</div>`;
     const base = slideOffset(l, k);   // 전체 슬라이드 기준 페이지 번호의 시작값
     return items.map((it, i) => {
       const set = f => `data-act="deck-set" data-id="${l.id}" data-k="${k}" data-i="${i}" data-f="${f}"`;
@@ -2258,7 +2256,7 @@ async function createLessonFromWorksheet(){
   const courses = M.getCourses(state.year);
   courses.forEach(c => M.placeLesson(c.id, l.id));
   state.lessonId = l.id; render();
-  toast(`"${title}" 강의 생성 (${done.join(', ')})${courses.length ? ` · 강의실 ${courses.length}곳 연결` : ''}`);
+  toast(`"${title}" 강의 생성 (${done.join(', ')})${courses.length ? `, 강의실 ${courses.length}곳 연결` : ''}`);
 }
 
 /* ── 올린 활동지 지우기 (선생님 지시 2026-10-30, 요구사항 133, 134) ──
@@ -2345,8 +2343,7 @@ function missionForm(app){
   const lessons = M.getLessons();
   const autoKey = app && /^app_/.test(app.id);   // 활동지가 자동으로 붙인 임시 키
   return line('제목', inp('ma-name', app?.name))
-    + line('앱 키', inp('ma-key', app ? (autoKey ? '' : app.id) : '',
-        autoKey ? 'placeholder="앱 키를 정해 주세요 (예: j_sahwa)"' : ''))
+    + line('앱 키', inp('ma-key', app ? (autoKey ? '' : app.id) : ''))
     + line('웹앱 주소', inp('ma-su', app?.studentUrl))
     + line('어드민 주소', inp('ma-au', app?.adminUrl))
     + line('연결할 강의', `<select class="sel grow" id="ma-lesson" aria-label="연결할 강의">
@@ -2445,13 +2442,13 @@ function pageNotice(){
     : '';
   const listSec = list.length
     ? `<section class="notice-list"><div class="sectionlabel nl-head">목록</div>${lhead}${shown.map(lrow).join('')}${more ? `<div class="nl-more">${more}</div>` : ''}</section>`
-    : (isNew ? '' : `<div class="empty">공지사항이 없습니다. 오른쪽 위 추가로 글을 올리세요.</div>`);
+    : (isNew ? '' : `<div class="empty">공지사항이 없습니다.</div>`);
 
   // 아래: 고른 글(또는 새 글)의 2단 — 왼쪽 제목·내용, 오른쪽 반응(조회·좋아요·댓글).
   const n = isNew ? null : M.getNotice(state.noticeSel);
   const detail = (isNew || n) ? `<div class="notice-detail">
       <div class="dcol"><div class="pane-head"><h3>${esc(n ? n.title : '새 글')}</h3>${noticeTools(n)}</div>${noticeForm(n)}</div>
-      <div class="dcol">${n ? noticeSocial(n) : '<div class="sectionlabel">반응</div><div class="empty">글을 저장하면 조회·좋아요·댓글이 여기 보입니다.</div>'}</div>
+      <div class="dcol">${n ? noticeSocial(n) : ''}</div>
     </div>` : '';
 
   return head + tabs + listSec + detail;
@@ -2478,7 +2475,7 @@ function noticeForm(n){
     <label class="nt-lab" for="nt-body">내용</label>
     ${noticeEditorBar()}
     <div class="nt-body" id="nt-body" contenteditable="true" role="textbox" aria-multiline="true"
-      aria-label="내용" data-ph="내용을 적어 주세요.">${M.noticeBodyHtml(n)}</div>
+      aria-label="내용">${M.noticeBodyHtml(n)}</div>
   </div>`;
 }
 
@@ -2533,8 +2530,8 @@ function noticeSocial(n){
         <button class="ib ib-sm ib-danger" data-act="cm-del" data-id="${esc(c.id)}" title="댓글 삭제" aria-label="댓글 삭제">${icon('trash-2',14)}</button>
       </div></div>`; };
   return `<div class="notice-social">
-    <div class="sectionlabel between">반응<span class="unit">${icon('eye',13)} ${st.reads} · ${icon('heart',13)} ${st.likes} · ${icon('message-circle',13)} ${st.comments}</span></div>
-    ${n.commentsOff ? '<div class="unit" style="margin:0 2px 8px">댓글을 받지 않는 글입니다(이미 달린 댓글은 보입니다).</div>' : ''}
+    <div class="sectionlabel between">반응<span class="unit">${icon('eye',13)} ${st.reads} ${icon('heart',13)} ${st.likes} ${icon('message-circle',13)} ${st.comments}</span></div>
+    ${n.commentsOff ? '<div class="unit" style="margin:0 2px 8px">댓글을 받지 않는 글입니다.</div>' : ''}
     <div class="ncm-list">${comments.map(cm).join('') || '<div class="empty">아직 댓글이 없습니다.</div>'}</div>
   </div>`;
 }
@@ -3020,7 +3017,7 @@ function pageMileage(){
     + catline(M.ADMIN_SUBMENUS.mileage, state.mileageTab, 'mileage-tab');
   if (!years.length) return head + `<div class="empty">학년도가 없습니다.</div>`;
   const subject = curSubject();
-  if (!subject) return head + `<div class="empty">과목이 없습니다. 일반 설정에서 과목을 먼저 만드세요.</div>`;
+  if (!subject) return head + `<div class="empty">과목이 없습니다.</div>`;
   return head + (state.mileageTab === 'config' ? mileageConfigPanel(subject) : mileageReviewPanel(subject));
 }
 
@@ -3034,8 +3031,8 @@ function mileageConfigPanel(subject){
       <button class="btn-chip" data-act="mileage-config-save">${icon('check',13)}저장</button>
     </div></div>`;
   return `<div class="sectionlabel">인증 범위</div>
-    <div class="hint">${esc(subject)} 교과 내용이면 모두 인정합니다. 캡처·인강/영상 시청과 오늘 날짜가 없는 사진은 반려됩니다.</div>
-    <div class="sectionlabel">메모(선택)</div>
+    <div class="hint">${esc(subject)} 교과 내용이면 모두 인정합니다. 캡처, 인강/영상 시청과 오늘 날짜가 없는 사진은 반려됩니다.</div>
+    <div class="sectionlabel">메모</div>
     <textarea class="f fbtmpl" id="mileage-note" rows="4" aria-label="메모">${esc(note)}</textarea>${save}`;
 }
 
@@ -3054,7 +3051,7 @@ function mileageReviewPanel(subject){
   const sorted = certs.slice().sort((a, b) =>
     (ML_ORDER[M.mileageResult(a)] - ML_ORDER[M.mileageResult(b)]) || ((b.ts || 0) - (a.ts || 0)));
   const need = certs.filter(c => { const e = M.mileageResult(c); return e === 'pending' || e === 'ambiguous'; }).length;
-  const head = `<div class="hint">전체 ${certs.length}건 · 검토 필요 ${need}건(보류·애매). 애매는 통과로 집계되며 학생에게는 통과로 보입니다.</div>`;
+  const head = `<div class="hint">전체 ${certs.length}건, 검토 필요 ${need}건(보류, 애매). 애매는 통과로 집계되며 학생에게는 통과로 보입니다.</div>`;
   return head + `<div class="mi-list">${sorted.map(mileageCertRow).join('')}</div>`;
 }
 
@@ -3105,7 +3102,7 @@ function pageGeneral(){
 
   // 학년도·과목 관리(선생님 지시 2026-11-01): 추가/삭제는 바로 저장된다. 다른 메뉴의 머리줄 드롭다운이 이걸 쓴다.
   const yearCol = `<div class="gen-col"><div class="sectionlabel">학년도 관리</div>
-    <div class="row"><input class="f grow" id="gen-year-new" inputmode="numeric" placeholder="예: 2027" aria-label="새 학년도">
+    <div class="row"><input class="f grow" id="gen-year-new" inputmode="numeric" aria-label="새 학년도">
       <button class="btn-chip" data-act="gen-year-add">${icon('plus',13)}추가</button></div>
     ${M.getYears().map(y => `<div class="row"><div class="grow"><span class="mono">${y.year}</span> 학년도</div>
       <button class="ib ib-sm ib-danger" data-act="gen-year-del" data-y="${y.year}" title="삭제" aria-label="삭제">${icon('trash-2',14)}</button></div>`).join('')
@@ -3113,12 +3110,12 @@ function pageGeneral(){
   const subjRows = state.year ? M.getSubjectRows(state.year) : [];
   // 과목은 학년도별이라 먼저 학년도를 고른다(선생님 지시 2026-11-01). 헤더의 드롭다운(year-pick)이 state.year를 바꾼다.
   const subjectCol = `<div class="gen-col"><div class="sectionlabel between">과목 관리${M.getYears().length ? yearSelHtml() : ''}</div>
-    ${state.year ? `<div class="row"><input class="f grow" id="gen-subject-new" placeholder="예: 역사" aria-label="새 과목">
+    ${state.year ? `<div class="row"><input class="f grow" id="gen-subject-new" aria-label="새 과목">
         <button class="btn-chip" data-act="gen-subject-add">${icon('plus',13)}추가</button></div>
       ${subjRows.map(s => `<div class="row"><div class="grow">${esc(s.name)}</div>
         ${s.id ? `<button class="ib ib-sm ib-danger" data-act="gen-subject-del" data-id="${s.id}" title="삭제" aria-label="삭제">${icon('trash-2',14)}</button>`
           : '<span class="unit">사용 중</span>'}</div>`).join('')
-        || '<div class="empty">과목이 없습니다. 위에서 추가하세요.</div>'}`
+        || '<div class="empty">과목이 없습니다.</div>'}`
       : '<div class="empty">먼저 학년도를 만드세요.</div>'}</div>`;
   const groups = M.TEXT_FIELDS.map(g => `<div class="gen-col">
     <div class="sectionlabel">${esc(g.group)}</div>
@@ -3153,7 +3150,7 @@ function pageGeneral(){
   // 서브 메뉴 둘(선생님 지시 2026-11-01): 학년도·과목(학사) 설정과 화면·문구(브라우저) 설정을 나눈다.
   // 다른 메뉴처럼 제목 아래 구분선 탭(catline)으로 띄운다.
   const gtab = state.genTab || 'school';
-  const tabs = catline([{ v:'school', label:'학년도·과목' }, { v:'site', label:'화면·문구' }], gtab, 'gen-tab');
+  const tabs = catline([{ v:'school', label:'학년도, 과목' }, { v:'site', label:'화면, 문구' }], gtab, 'gen-tab');
   if (gtab === 'school')
     return `<div class="pagehead"><h2>${esc(M.menuName('general'))}</h2></div>${tabs}
       <div class="gen-cols">${yearCol}${subjectCol}</div>`;
@@ -3334,7 +3331,7 @@ document.getElementById('shell').addEventListener('click', e => {
       if (!n || n.err) break;
       el.disabled = true;
       M.saveStudentNote(state.year, state.subject, no, n)
-        .then(() => { n.dirty = false; toast('저장했습니다.'); }, () => { el.disabled = false; toast('저장하지 못했습니다. 다시 해 보세요.'); })
+        .then(() => { n.dirty = false; toast('저장했습니다.'); }, () => { el.disabled = false; toast('저장하지 못했습니다.'); })
         .then(() => render());
       break;
     }
@@ -3686,7 +3683,7 @@ document.getElementById('shell').addEventListener('click', e => {
       });
       M.saveGradeConfig(bands)
         .then(() => { state.fbDraft = null; toast('저장했습니다.'); render(); })
-        .catch(() => toast('저장하지 못했습니다. 다시 시도해 주세요.'));
+        .catch(() => toast('저장하지 못했습니다.'));
       break;
     }
 
@@ -3763,7 +3760,7 @@ document.getElementById('shell').addEventListener('click', e => {
       const order = state.menuDraft || M.getMenuOrder();
       Promise.all([M.setTexts(patch), M.setMenuOrder(order)])
         .then(() => { state.genDraft = null; state.menuDraft = null; toast('저장했습니다.'); render(); })
-        .catch(() => toast('저장하지 못했습니다. 다시 시도해 주세요.'));
+        .catch(() => toast('저장하지 못했습니다.'));
       break;
     }
     // 어드민 메뉴 순서: 한 칸 위나 아래와 자리를 바꾼다. 저장 전까지는 menuDraft에만 둔다.
@@ -3796,7 +3793,7 @@ document.getElementById('shell').addEventListener('click', e => {
     }
     case 'gen-year-del': {
       const y = +el.dataset.y;
-      confirmDelete({ title:`${y}학년도 삭제`, okText:'삭제', bodyHtml:`<p><b>${y}학년도</b>를 지웁니다. 강의실·학생이 있으면 지워지지 않습니다.</p>` })
+      confirmDelete({ title:`${y}학년도 삭제`, okText:'삭제', bodyHtml:`<p><b>${y}학년도</b>를 지웁니다. 강의실, 학생이 있으면 지워지지 않습니다.</p>` })
         .then(ok => { if (!ok) return;
           try { M.removeYear(y); if (state.year === y) state.year = M.getYears()[0]?.year ?? null; toast('삭제했습니다.'); render(); }
           catch(e){ toast(e.message); } });
@@ -3877,7 +3874,7 @@ document.getElementById('shell').addEventListener('change', e => {
     M.setGradeFeedback(el.dataset.id, el.dataset.no, el.value);
   } else if (el.dataset.act === 'sc-pick-lesson'){   // 성적에 반영할 강의 목록
     M.toggleGradeLesson(el.dataset.lid, el.checked);
-    M.saveGradeConfig().catch(() => toast('저장하지 못했습니다. 다시 시도해 주세요.'));
+    M.saveGradeConfig().catch(() => toast('저장하지 못했습니다.'));
     render();
   } else if (el.dataset.act === 'q-lesson'){   // 오늘의 질문: 답변을 모아 볼 강의
     state.questionLessonId = el.value; render();

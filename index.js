@@ -163,7 +163,6 @@ function viewLogin(){
   return `<div class="login">
     <h1>HOCLASS</h1>
     <p class="lead">${esc(M.getText('siteName'))}</p>
-    <p class="guide">호성쌤 수업에 대한 학습 관리 시스템에 오신 것을 환영합니다.</p>
     <input class="field" id="f-sno" inputmode="numeric" placeholder="학번" value="${esc(state.formSno)}">
     <input class="field" id="f-name" placeholder="이름" value="${esc(state.formName)}">
     <input class="field" id="f-pw" type="password" placeholder="비밀번호">
@@ -220,7 +219,7 @@ function viewLoginSetup(){
   return `<div class="login">
     <h1>HOCLASS</h1>
     <p class="lead">${esc(M.getText('siteName'))}</p>
-    <p class="guide">LMS에 처음 접속하셨습니다. 사용하실 비밀번호를 생성하시길 바랍니다.</p>
+    <p class="guide">LMS에 처음 접속하셨습니다.</p>
     <div class="fieldlabel">새 비밀번호</div>
     <input class="field" id="f-pw1" type="password">
     <div class="fieldlabel">비밀번호 확인</div>
@@ -338,7 +337,7 @@ function noticeModal(){
       </div>
       <div class="ncm-wrap">
         <div class="ncm-head">댓글 ${st.comments}</div>
-        <div class="ncm-list">${comments.map(cm).join('') || '<div class="ncm-empty">첫 댓글을 남겨 보세요.</div>'}</div>
+        <div class="ncm-list">${comments.map(cm).join('')}</div>
         ${n.commentsOff ? '<div class="ncm-off">댓글을 받지 않는 글입니다.</div>'
           : banned ? '<div class="ncm-off">댓글 작성이 제한되어 있습니다.</div>'
           : `<div class="ncm-form">
@@ -358,13 +357,10 @@ function refreshNoticeModal(){
    index.css가 이 클래스로 아이콘 바탕색을 가른다(첫 묶음 네이비, 나머지 레드.
    선생님 지시 2026-10-30). 색은 index.css 한 곳에서 주고 여기서는 색을 쓰지 않는다. */
 function menuGrid(group){
-  const counts = {};
-  M.PART_TYPES.forEach(p => counts[p.key] = M.getPartItems(state.courseId, p.key).length);
   return `<div class="grid menus menus-${group}">${M.STUDENT_MENUS.filter(m => m.group === group).map(m => {
-    const sub = m.kind === 'part' ? `${counts[m.key]}개` : '';
     return `<div class="card menu" data-act="open-menu" data-k="${m.key}">
       <span class="ic">${icon(m.icon,22)}</span>
-      <div class="body"><div class="t">${esc(m.name)}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>
+      <div class="body"><div class="t">${esc(m.name)}</div></div>
       <span class="chev">${icon('chevron-right',18)}</span></div>`;
   }).join('')}</div>`;
 }
@@ -441,7 +437,7 @@ function bigLessonCard(it){
 function scoreCard(c){
   const sc = M.studentGrade(c.id, state.sno);
   if (!sc.has)
-    return `<div class="score"><div class="h">실시간 성적</div>
+    return `<div class="score">
       <div class="empty-inline">아직 반영된 강의가 없습니다.</div></div>`;
   // 총점 달성 바(Heritage Blue). 비율은 이미 계산된 총점/만점에서 바로 뽑는다(새 데이터가 아니다).
   const pct = sc.maxScore ? Math.round(sc.total / sc.maxScore * 100) : 0;
@@ -450,7 +446,7 @@ function scoreCard(c){
     const v = it.total ? `${it.score}점 <small>${it.pct}%</small>` : '<span class="na">미실시</span>';
     return `<div class="row"><span>${esc(a.name)}</span><b>${v}</b></div>`;
   }).join('');
-  return `<div class="score"><div class="h">실시간 성적</div>
+  return `<div class="score">
     <div class="score-hero">
       <div class="score-total">${sc.total}<span class="of">/ ${sc.maxScore}</span></div>
       <div class="score-track"><span style="width:${pct}%"></span></div>
@@ -490,7 +486,7 @@ function mileageView(c){
   const photo = state.mlDraft
     ? `<img class="ml-preview" src="${state.mlDraft.dataUrl}" alt="고른 사진">`
     : `<div class="ml-pick-ph">${icon('image',26)}<span>오늘 공부한 사진을 올려요</span></div>`;
-  const resub = cert ? `<p class="ml-note">오늘 이미 인증했어요. 다시 올리면 새 사진·내용으로 바뀝니다.</p>` : '';
+  const resub = cert ? `<p class="ml-note">오늘 이미 인증했어요. 다시 올리면 새 사진, 내용으로 바뀝니다.</p>` : '';
   return stats + `<div class="ml-form">
     ${resub}
     <label class="ml-pick">
@@ -647,8 +643,7 @@ function partView(l, k){
   const p = l.parts?.[k] || {};
 
   if (k === 'concept')
-    return `<div class="pt">${icon(d.icon,15)} ${esc(d.name)}</div>
-      <div class="bigt">${esc(p.title || d.name)}</div>
+    return `<div class="bigt">${esc(p.title || d.name)}</div>
       <button class="primary wide" data-act="open-slide" data-lid="${l.id}">
         ${icon('monitor',18)}<span>슬라이드 열기</span></button>`;
 
